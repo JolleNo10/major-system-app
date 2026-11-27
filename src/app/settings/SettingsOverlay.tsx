@@ -1,4 +1,6 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { CURRENT_DATA_MODEL_VERSION } from '@/app/dataMigrations/migrationRegistry'
+import type { AnswerMode } from '@/core/types'
 import { useSettings } from '@/app/settings/SettingsContext'
 import {
   MASTERY_FACTOR_MIN, MASTERY_FACTOR_MAX, MASTERY_FACTOR_STEP, DEFAULT_SETTINGS,
@@ -12,6 +14,7 @@ import { Overlay } from '@/app/layout/Overlay'
 import { PI_PAIRS } from '@/features/pi'
 import { Switch } from '@/core/ui/Switch'
 import {
+  exportWorldCountriesData,
   exportWorldCountriesOrder,
   parseWorldCountriesOrder,
   resetWorldCountriesOrder,
@@ -25,11 +28,13 @@ import type { PwaUpdate } from '@/app/settings/usePwaUpdate'
 interface Props {
   onClose: () => void
   pwa: PwaUpdate
+  answerMode: AnswerMode
 }
 
-export function SettingsOverlay({ onClose, pwa }: Props) {
+export function SettingsOverlay({ onClose, pwa, answerMode }: Props) {
   const { settings, update } = useSettings()
   const [orderState, setOrderState] = useState<GeographyOrderState>({ kind: 'idle' })
+  const [transferState, setTransferState] = useState<'idle' | 'exporting' | 'error'>('idle')
   const orderFileInputRef = useRef<HTMLInputElement>(null)
 
   const factor = settings.masteryLatencyFactor
@@ -49,6 +54,24 @@ export function SettingsOverlay({ onClose, pwa }: Props) {
     : pwa.needRefresh
       ? 'Update ready'
       : 'Up to date'
+
+  const exportCompleteData = async () => {
+    setTransferState('exporting')
+    const exportedAt = new Date()
+    try {
+      const blob = await exportWorldCountriesData(CURRENT_DATA_MODEL_VERSION, {
+        worldCountriesIncludedEntityGroups: settings.worldCountriesIncludedEntityGroups,
+        worldCountriesFuzzyAnswerMatching: settings.worldCountriesFuzzyAnswerMatching,
+        worldCountriesNewItemsPerSet: settings.worldCountriesNewItemsPerSet,
+        offlineMode: settings.offlineMode,
+        answerMode,
+      }, exportedAt)
+      downloadBlob(blob, `world-countries-full-${formatLocalDate(exportedAt)}.json`)
+      setTransferState('idle')
+    } catch {
+      setTransferState('error')
+    }
+  }
 
   const exportOrder = () => {
     try {
@@ -355,6 +378,26 @@ export function SettingsOverlay({ onClose, pwa }: Props) {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section>
+            <h3 className="font-semibold text-zinc-100">Transfer World Countries data</h3>
+            <p className="mt-1 text-sm text-zinc-500">
+              Export your learning history, mnemonics, custom ordering and preferences.
+            </p>
+            <button
+              type="button"
+              onClick={exportCompleteData}
+              disabled={transferState === 'exporting'}
+              className="mt-4 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm font-semibold text-zinc-300 transition-colors hover:border-cyan-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {transferState === 'exporting' ? 'Exporting complete data...' : 'Export complete data'}
+            </button>
+            {transferState === 'error' && (
+              <p role="alert" className="mt-2 text-sm text-red-300">
+                World Countries data could not be exported. Please try again.
+              </p>
+            )}
           </section>
 
           <section>

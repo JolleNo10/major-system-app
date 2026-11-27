@@ -199,3 +199,12 @@ needs conversion.
   transition, not just the exits. If a state cannot be produced by any
   ordinary sequence of user actions, it is not a status - it is either a
   data-gap marker that should be named as one, or dead.
+
+# A test helper outside the TypeScript target
+
+- **What happened:** The transfer UI test passed in Vitest but failed typechecking
+  when it used Promise.withResolvers.
+- **Root cause:** Host Node supports the helper, while the TypeScript project
+  declares an ES2020 library baseline.
+- **Prevention:** Use the existing Promise constructor pattern for deferred
+  test results and verify new tests with the project typecheck.

@@ -42,15 +42,23 @@ export async function deleteMnemonic(targetId: MnemonicTargetId): Promise<void> 
 export async function getMnemonics(
   targetIds?: readonly MnemonicTargetId[],
 ): Promise<Mnemonic[]> {
-  if (!hasIdb || targetIds?.length === 0) return []
   try {
-    const db = await getDb()
-    const store = db.transaction(MNEMONIC_STORE, 'readonly').objectStore(MNEMONIC_STORE)
-    const records = await reqToPromise(store.getAll()) as Mnemonic[]
-    if (!targetIds) return records
-    const wanted = new Set(targetIds)
-    return records.filter(record => wanted.has(record.targetId))
+    return await getMnemonicsOrThrow(targetIds)
   } catch {
     return []
   }
+}
+
+/** Read authored mnemonics while propagating storage failures to the caller. */
+export async function getMnemonicsOrThrow(
+  targetIds?: readonly MnemonicTargetId[],
+): Promise<Mnemonic[]> {
+  if (!hasIdb) throw new Error('IndexedDB is unavailable')
+  if (targetIds?.length === 0) return []
+  const db = await getDb()
+  const store = db.transaction(MNEMONIC_STORE, 'readonly').objectStore(MNEMONIC_STORE)
+  const records = await reqToPromise(store.getAll()) as Mnemonic[]
+  if (!targetIds) return records
+  const wanted = new Set(targetIds)
+  return records.filter(record => wanted.has(record.targetId))
 }

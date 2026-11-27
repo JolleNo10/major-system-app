@@ -61,6 +61,9 @@ PAO-specific concepts must not leak into `core/`.
   `getAllAttemptsOrThrow`; consumers that must distinguish storage failure from
   an empty evidence set use the latter while the attempt store remains the
   persistence owner.
+- `getMnemonicsOrThrow` uses the shared IndexedDB connection and propagates
+  unavailable storage and read failures. `getMnemonics` remains best-effort
+  and returns an empty list on failure.
 - Feature-specific mastery may derive directly from retained raw attempts when
   aggregate `ItemProgress` cannot express the feature policy. The generic
   mastery policy remains available and unchanged for existing consumers.

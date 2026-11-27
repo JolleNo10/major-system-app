@@ -4,6 +4,7 @@ export {
   deleteMnemonic,
   getMnemonic,
   getMnemonics,
+  getMnemonicsOrThrow,
   putMnemonic,
   MNEMONIC_STORE,
 } from './mnemonicStore'

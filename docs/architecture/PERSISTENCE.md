@@ -223,6 +223,30 @@ compatibility boundary before normal application composition.
   JSON family; order restore/reset replaces or clears the complete saved
   World/Continent/Subregion metadata collections and never writes mnemonics,
   progress, attempts, or app settings.
+- World Countries owns a read-only portable transfer envelope identified by
+  `feature: "world-countries"`, `format: "full-data-transfer"`, and `version: 1`.
+  The format version evolves independently of the app logical data-model version
+  (recorded as `sourceDataModelVersion`) and the IndexedDB schema version.
+  `exportedAt` is an ISO timestamp. The export uses strict reads and fails
+  if required storage or mnemonic image encoding fails.
+  Memo initializes the shared database during startup before this Settings action
+  uses it.
+- The transfer includes retained evidence for all four World Countries recall
+  skills in stored order, with repeats, optional evidence metadata, and
+  non-finite latency encoded as `"Infinity"`, `"-Infinity"`, or `"NaN"`.
+  Database-local IDs are excluded. Geography mnemonic entries retain feature
+  metadata, image content and MIME type, and the original `updatedAt`.
+  Raw evidence and durable milestones are authoritative. Derived proficiency
+  and schedules are excluded.
+- Transfer storage is limited to the World, Continent, and Subregion metadata,
+  both Subregion learning records, Recite progress, Drill preferences, and
+  Journey preference. Each key maps to its raw stored string or `null` when
+  absent. Raw reads preserve hidden authored order and all retained membership
+  snapshots without reconciling them against the active population. The app
+  supplies only included entity groups, fuzzy matching, new items per set,
+  offline mode, answer mode, and the source logical data-model version.
+  Geography order and mnemonic backups remain separate for narrower restoration
+  workflows.
 - Geography order backup/import/export/reset does not include or modify
   `world-countries-journey-preference`; the authored Continent order and the
   temporary learning-path preference remain separate persisted responsibilities.

@@ -5,8 +5,14 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SettingsProvider } from './SettingsContext'
 import { SettingsOverlay } from './SettingsOverlay'
-import { exportWorldCountriesOrder } from '@/features/world-countries'
+import { exportWorldCountriesData, exportWorldCountriesOrder } from '@/features/world-countries'
+import { CURRENT_DATA_MODEL_VERSION } from '@/app/dataMigrations/migrationRegistry'
 import type { PwaUpdate } from './usePwaUpdate'
+
+vi.mock('@/features/world-countries', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/world-countries')>(),
+  exportWorldCountriesData: vi.fn(),
+}))
 
 let root: Root | null = null
 let mount: HTMLDivElement
@@ -40,6 +46,59 @@ afterEach(() => {
   localStorage.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+describe('Settings World Countries full-data transfer', () => {
+  it('shows progress and downloads a dated file with the applicable app settings', async () => {
+    vi.setSystemTime(new Date(2026, 7, 16, 12))
+    localStorage.setItem('major-settings', JSON.stringify({
+      worldCountriesIncludedEntityGroups: ['territories'],
+      worldCountriesFuzzyAnswerMatching: false,
+      worldCountriesNewItemsPerSet: 'all',
+      offlineMode: false,
+      masteryLatencyFactor: 2,
+    }))
+    const createObjectURL = vi.fn(() => 'blob:transfer')
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const blob = new Blob(['{}'])
+    let finishExport!: (blob: Blob) => void
+    const pending = new Promise<Blob>(resolve => { finishExport = resolve })
+    vi.mocked(exportWorldCountriesData).mockReturnValueOnce(pending)
+    renderSettings()
+
+    act(() => getButton('Export complete data').click())
+
+    expect(getButton('Exporting complete data...').disabled).toBe(true)
+    expect(click).not.toHaveBeenCalled()
+    expect(exportWorldCountriesData).toHaveBeenCalledWith(CURRENT_DATA_MODEL_VERSION, {
+      worldCountriesIncludedEntityGroups: ['territories'],
+      worldCountriesFuzzyAnswerMatching: false,
+      worldCountriesNewItemsPerSet: 'all',
+      offlineMode: false,
+      answerMode: 'typing',
+    }, new Date(2026, 7, 16, 12))
+
+    await act(async () => finishExport(blob))
+
+    expect(createObjectURL).toHaveBeenCalledWith(blob)
+    expect(click).toHaveBeenCalledOnce()
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('world-countries-full-2026-08-16.json')
+    expect(getButton('Export complete data').disabled).toBe(false)
+  })
+
+  it('shows an export failure without starting a download', async () => {
+    const createObjectURL = vi.fn()
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() })
+    vi.mocked(exportWorldCountriesData).mockRejectedValueOnce(new Error('Read failed'))
+    renderSettings()
+
+    await act(async () => getButton('Export complete data').click())
+
+    expect(mount.querySelector('[role="alert"]')?.textContent).toContain('World Countries data could not be exported')
+    expect(createObjectURL).not.toHaveBeenCalled()
+    expect(getButton('Export complete data').disabled).toBe(false)
+  })
 })
 
 describe('Settings World Countries geography order', () => {
@@ -149,7 +208,7 @@ function renderSettings(pwaOverrides: Partial<PwaUpdate> = {}): void {
   act(() => {
     root = createRoot(mount)
     root.render(createElement(SettingsProvider, null,
-      createElement(SettingsOverlay, { onClose: vi.fn(), pwa: { ...pwa, ...pwaOverrides } }),
+      createElement(SettingsOverlay, { onClose: vi.fn(), pwa: { ...pwa, ...pwaOverrides }, answerMode: 'typing' }),
     ))
   })
 }

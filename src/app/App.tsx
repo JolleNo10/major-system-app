@@ -113,7 +113,7 @@ export default function App() {
       {showReference && <ReferenceOverlay onClose={closeRef} />}
 
       {/* Settings overlay */}
-      {showSettings && <SettingsOverlay onClose={closeSettings} pwa={pwa} />}
+      {showSettings && <SettingsOverlay onClose={closeSettings} pwa={pwa} answerMode={answerMode} />}
 
       {/* Stats overlay */}
       {showStats && <StatsOverlay onClose={closeStats} />}
