@@ -5,8 +5,9 @@ import { DeckMemoResult } from '@/features/cards/shared/DeckMemoResult'
 import { CardFace } from '@/features/cards/shared/CardFace'
 import { buildDeck, parseCardCode } from '@/features/cards/shared/deck'
 import { useDeckMemoHistory } from '@/features/cards/shared/useDeckMemoHistory'
-import { type DeckMemoRun } from '@/features/cards/shared/deckMemoHistory'
+import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { isOverlayOpen } from '@/core/ui/overlayGuard'
+import { safeSet } from '@/core/storage'
 
 const DECK_MEMO_ANSWER_KEY = 'major-deck-memo-answer'
 
@@ -56,6 +57,7 @@ export function DeckMemoDrill({ activeNumbers, words, cardCount, historyKey, act
     historyKey, completed: phase === 'done', results, deckLength: deck.length,
     activeSuits: activeSuits ?? [], rankRange,
   })
+  const { schedule, cancel } = useDelayedAdvance()
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -63,6 +65,11 @@ export function DeckMemoDrill({ activeNumbers, words, cardCount, historyKey, act
       inputRef.current?.focus()
     }
   }, [phase, recallPos, answerState])
+
+  const changeRecallMode = (mode: RecallMode) => {
+    setRecallMode(mode)
+    safeSet(DECK_MEMO_ANSWER_KEY, mode)
+  }
 
   const handleSubmit = useCallback(() => {
     if (answerState !== 'pending' || phase !== 'recall') return
@@ -77,7 +84,7 @@ export function DeckMemoDrill({ activeNumbers, words, cardCount, historyKey, act
     setAnswerState(correct ? 'correct' : 'wrong')
     setResults(prev => [...prev, correct])
     setInput('')
-    setTimeout(() => {
+    schedule(() => {
       const next = recallPos + 1
       if (next >= deck.length) {
         setPhase('done')
@@ -86,9 +93,10 @@ export function DeckMemoDrill({ activeNumbers, words, cardCount, historyKey, act
         setAnswerState('pending')
       }
     }, correct ? 1400 : 2000)
-  }, [answerState, phase, input, deck, recallPos, recallMode, words])
+  }, [answerState, phase, input, deck, recallPos, recallMode, words, schedule])
 
   const restart = useCallback((reshuffle: boolean) => {
+    cancel()
     if (reshuffle) setDeck(buildDeck(activeNumbers, cardCount))
     setPhase('memo')
     setMemoPos(0)
@@ -97,7 +105,7 @@ export function DeckMemoDrill({ activeNumbers, words, cardCount, historyKey, act
     setAnswerState('pending')
     setResults([])
     resetRun()
-  }, [activeNumbers, cardCount, resetRun])
+  }, [activeNumbers, cardCount, resetRun, cancel])
 
   // Memo phase keyboard: Space / → / Enter advances
   useEffect(() => {

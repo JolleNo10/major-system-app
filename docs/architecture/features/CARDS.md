@@ -19,7 +19,7 @@ their data shapes allow it.
 
 - `index.ts` is the public boundary for app drills and provider composition.
 - `themed/ThemedCardsDrill.tsx` and `pao/PaoCardsDrill.tsx` are flavor entries.
-- `shared/CardsDrill.tsx` is the single-value Card-to-Word/Number engine.
+- `shared/CardsDrill.tsx` owns the single-value Card-to-Word workflow.
 - `shared/DeckMemoDrill.tsx` is the single-value deck memorization workflow;
   `pao/PaoDeckMemoDrill.tsx` owns the structurally different PAO workflow.
 

@@ -229,3 +229,12 @@ needs conversion.
 - **Root cause:** The test assumed the matcher was available in Vitest 2.
 - **Prevention:** Assert the recorded mock arguments when verifying both
   argument values and an exact call count.
+
+# Themed Deck Memo recall-mode handler removed in P7
+
+- **What happened:** Both Themed Deck Memo screens still rendered the mode
+  toggle, but opening the drill threw because its handler was undefined.
+- **Root cause:** The history extraction removed the adjacent recall-mode
+  handler. Component-only history and result tests never mounted the drill.
+- **Prevention:** Exercise the controller entry and its preference controls
+  when extracting shared UI, and run the TypeScript check at integration.

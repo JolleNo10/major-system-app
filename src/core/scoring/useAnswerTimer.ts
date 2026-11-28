@@ -1,39 +1,43 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
-// Active-elapsed answer timer shared by the Encoding/Decoding drills.
-// Excludes paused spans: timerStart = last resume; activeElapsed = ms accrued
-// before the current running segment. Resets on each new question object (fresh
-// per pick, so a one-number pool still resets). `answered` blocks pausing after
-// the answer is in.
+interface AnswerTimer {
+  startedAt: number | null
+  activeMs: number
+  everPaused: boolean
+}
+
+function startTimer(): AnswerTimer {
+  return { startedAt: Date.now(), activeMs: 0, everPaused: false }
+}
+
+function activeTime({ startedAt, activeMs }: AnswerTimer, now: number) {
+  return startedAt === null ? activeMs : activeMs + now - startedAt
+}
+
+// A null startedAt freezes the active time until the next resume.
 export function useAnswerTimer(question: unknown, answered: string | null) {
-  const timerStartRef = useRef(Date.now())
-  const activeElapsedRef = useRef(0)
-  const everPausedRef = useRef(false)
-  const [paused, setPaused] = useState(false)
+  const [timer, setTimer] = useState(startTimer)
+  const current = useRef(timer)
 
-  useEffect(() => {
-    timerStartRef.current = Date.now()
-    activeElapsedRef.current = 0
-    everPausedRef.current = false
-    setPaused(false)
+  useLayoutEffect(() => {
+    const fresh = startTimer()
+    current.current = fresh
+    setTimer(fresh)
   }, [question])
 
   const togglePause = useCallback(() => {
     if (answered !== null) return
-    setPaused(p => {
-      if (!p) {
-        activeElapsedRef.current += Date.now() - timerStartRef.current
-        everPausedRef.current = true
-        return true
-      }
-      timerStartRef.current = Date.now()
-      return false
-    })
+    const prior = current.current
+    const now = Date.now()
+    const next = prior.startedAt === null
+      ? { ...prior, startedAt: now }
+      : { startedAt: null, activeMs: activeTime(prior, now), everPaused: true }
+    current.current = next
+    setTimer(next)
   }, [answered])
 
-  // ms elapsed excluding paused spans; whether the timer was ever paused.
-  const elapsedMs = useCallback(() => activeElapsedRef.current + (Date.now() - timerStartRef.current), [])
-  const wasPaused = useCallback(() => everPausedRef.current, [])
+  const elapsedMs = useCallback(() => activeTime(current.current, Date.now()), [])
+  const wasPaused = useCallback(() => current.current.everPaused, [])
 
-  return { paused, togglePause, elapsedMs, wasPaused }
+  return { paused: timer.startedAt === null, togglePause, elapsedMs, wasPaused }
 }

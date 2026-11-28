@@ -10,14 +10,11 @@ export function useDeckMemoHistory({ historyKey, completed, results, deckLength,
   activeSuits: string[]
   rankRange?: [number, number]
 }) {
+  // The parent remounts Deck Memo when its history scope changes.
   const [history, setHistory] = useState<DeckMemoRun[]>(() => loadHistory(historyKey))
   const startTimeRef = useRef(Date.now())
   const currentRunAtRef = useRef<number | null>(null)
   const [currentRunAt, setCurrentRunAt] = useState<number | null>(null)
-
-  useEffect(() => {
-    setHistory(loadHistory(historyKey))
-  }, [historyKey])
 
   useEffect(() => {
     if (!completed || !historyKey || currentRunAtRef.current !== null) return

@@ -7,39 +7,27 @@ import { ScoreBar } from '@/core/ui/ScoreBar'
 import { STALE_MS } from '@/core/scoring/scoring'
 import { adjustLatency } from '@/core/scoring/typingSpeed'
 import { recallColor } from '@/core/scoring/recallColor'
-import {
-  makeRoundConfig, initRoundState, selectNext, recordAnswer, roundProgress,
-  type RoundState, type RoundConfig,
-} from '@/core/scoring/roundScheduler'
+import { makeRoundConfig, type RoundConfig } from '@/core/scoring/roundScheduler'
+import { useRoundSession } from '@/core/scoring/useRoundSession'
+import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { shuffle, pickDistractors } from '@/core/scoring/quiz'
-import { applyRoundAttempt, type RoundStat } from '@/core/scoring/roundStats'
 import { readString, safeSet } from '@/core/storage'
 import { matchesAnswer } from '@/core/answerMatch'
 import { CARDS } from '@/core/cards'
 import type { Card, Suit } from '@/core/cards'
-import type { AnswerMode, Direction } from '@/core/types'
+import type { AnswerMode } from '@/core/types'
 import { DeckMemoDrill } from '@/features/cards/shared/DeckMemoDrill'
 import { loadSuits, loadRankRange, numbersForSuits, limitByRank, loadDeckCount, clampDeckCount, toggleActiveSuit } from '@/features/cards/shared/cardSelection'
 import { CardSuitSelector } from '@/features/cards/shared/CardSuitSelector'
 import { RankRangeSelector } from '@/core/ui/RankRangeSelector'
 
-type CardsDrillType = 'card-to-word' | 'card-to-number' | 'deck-memo'
+const DRILL_TYPES = ['card-to-word', 'deck-memo'] as const
+type CardsDrillType = typeof DRILL_TYPES[number]
 
 const DRILL_LABELS: Record<CardsDrillType, string> = {
   'card-to-word': 'Card → Word',
-  'card-to-number': 'Card → Number',
   'deck-memo': 'Deck Memo',
 }
-
-type RecordFn = (
-  dir: Direction,
-  num: string,
-  correct: boolean,
-  ms: number,
-  answerMode: AnswerMode,
-  hintUsed?: boolean,
-  chars?: number,
-) => void
 
 interface Question {
   card: Card
@@ -47,44 +35,16 @@ interface Question {
   options: string[]
 }
 
-function makeQuestion(
-  cardNumbers: string[],
-  words: Record<string, string>,
-  state: RoundState,
-  cfg: RoundConfig,
-  drillType: CardsDrillType,
-): Question {
-  const number = selectNext(state, cardNumbers, cfg)
+function makeQuestion(number: string, cardNumbers: string[], words: Record<string, string>): Question {
   const card = CARDS.find(c => c.number === number)!
-  const distNums = pickDistractors(number, cardNumbers)
-
-  if (drillType === 'card-to-number') {
-    return { card, correctAnswer: number, options: shuffle([number, ...distNums]) }
-  }
-
   const correctAnswer = words[number]
-  return { card, correctAnswer, options: shuffle([correctAnswer, ...distNums.map(n => words[n])]) }
-}
-
-function resetSession() {
-  return {
-    roundStats: {} as Record<string, RoundStat>,
-    answered: null as string | null,
-    answeredCorrect: null as boolean | null,
-    sessionCorrect: 0,
-    sessionWrong: 0,
-    streak: 0,
-    bestStreak: 0,
-    lastMs: null as number | null,
-    discarded: false,
-  }
+  const distractors = pickDistractors(number, cardNumbers).map(n => words[n])
+  return { card, correctAnswer, options: shuffle([correctAnswer, ...distractors]) }
 }
 
 interface Props {
   answerMode: AnswerMode
   words: Record<string, string>
-  drillTypes?: CardsDrillType[]
-  onRecord?: RecordFn
   storagePrefix?: string
   onEditWords?: () => void
 }
@@ -92,8 +52,6 @@ interface Props {
 export function CardsDrill({
   answerMode,
   words,
-  drillTypes = ['card-to-word', 'card-to-number', 'deck-memo'],
-  onRecord,
   storagePrefix = 'major-cards',
   onEditWords,
 }: Props) {
@@ -105,130 +63,77 @@ export function CardsDrill({
   const rankRangeKey = `${storagePrefix}-rank-range`
 
   const [drillType, setDrillType] = useState<CardsDrillType>(() => {
-    const v = readString(drilltypeKey)
-    if (v && (drillTypes as string[]).includes(v)) return v as CardsDrillType
-    return drillTypes[0]
+    return readString(drilltypeKey) === 'deck-memo' ? 'deck-memo' : 'card-to-word'
   })
 
   const [activeSuits, setActiveSuits] = useState<Set<Suit>>(() => loadSuits(suitsKey))
 
-  const activeNumbers = numbersForSuits(activeSuits)
+  const activeNumbers = useMemo(() => numbersForSuits(activeSuits), [activeSuits])
 
   // Rank range applies only to Deck Memo with exactly one suit selected.
   const [rankRange, setRankRange] = useState<[number, number]>(() => loadRankRange(rankRangeKey))
   const singleSuit = activeSuits.size === 1
   const memoNumbers = singleSuit ? limitByRank(activeNumbers, rankRange) : activeNumbers
 
-  const [deckCount, setDeckCount] = useState<number>(() => loadDeckCount(deckCountKey, numbersForSuits(loadSuits(suitsKey)).length))
+  const [deckCount, setDeckCount] = useState<number>(() => loadDeckCount(deckCountKey, activeNumbers.length))
 
-  // Per-session round scheduler: batch-relative config + ephemeral state (ref so
-  // selection reads the latest; setRoundStats drives the re-render that re-reads it).
-  const cfg = useMemo(
-    () => makeRoundConfig(activeNumbers.length, settings),
-    [activeNumbers.length, settings], // makeRoundConfig only reads the two mastery settings
-  )
-  const cfgRef = useRef(cfg)
-  cfgRef.current = cfg
-  const roundStateRef = useRef<RoundState>(initRoundState())
+  const cfg = useMemo(() => makeRoundConfig(activeNumbers.length, settings), [activeNumbers.length, settings])
+  const {
+    correct: sessionCorrect, wrong: sessionWrong, streak, bestStreak, progress,
+    select, record, reset,
+  } = useRoundSession(activeNumbers, cfg)
+  const { schedule, cancel } = useDelayedAdvance()
 
-  const [roundStats, setRoundStats] = useState<Record<string, RoundStat>>({})
-  const [question, setQuestion] = useState<Question>(() =>
-    makeQuestion(activeNumbers, words, roundStateRef.current, cfg, drillType))
-  const [answered, setAnswered] = useState<string | null>(null)
-  const [answeredCorrect, setAnsweredCorrect] = useState<boolean | null>(null)
-  const [sessionCorrect, setSessionCorrect] = useState(0)
-  const [sessionWrong, setSessionWrong] = useState(0)
-  const [streak, setStreak] = useState(0)
-  const [bestStreak, setBestStreak] = useState(0)
-  const [lastMs, setLastMs] = useState<number | null>(null)
-  const [discarded, setDiscarded] = useState(false)
-
+  const [question, setQuestion] = useState(() => makeQuestion(select(activeNumbers, cfg), activeNumbers, words))
+  const [feedback, setFeedback] = useState<{ value: string; correct: boolean; ms: number; discarded: boolean } | null>(null)
+  const submitted = useRef(false)
+  const answered = feedback?.value ?? null
   const { paused, togglePause, elapsedMs, wasPaused } = useAnswerTimer(question, answered)
 
-  const next = useCallback(() => {
-    setQuestion(makeQuestion(activeNumbers, words, roundStateRef.current, cfgRef.current, drillType))
-    setAnswered(null)
-    setAnsweredCorrect(null)
-    setLastMs(null)
-    setDiscarded(false)
-  }, [activeNumbers, words, drillType])
+  const next = useCallback((nums: string[], freshConfig?: RoundConfig) => {
+    setQuestion(makeQuestion(select(nums, freshConfig), nums, words))
+    submitted.current = false
+    setFeedback(null)
+  }, [select, words])
 
-  // Reset all per-session state and start a fresh question over `nums`.
-  const applyReset = useCallback((nums: string[], type: CardsDrillType) => {
-    const s = resetSession()
-    setRoundStats(s.roundStats)
-    setAnswered(s.answered)
-    setAnsweredCorrect(s.answeredCorrect)
-    setSessionCorrect(s.sessionCorrect)
-    setSessionWrong(s.sessionWrong)
-    setStreak(s.streak)
-    setBestStreak(s.bestStreak)
-    setLastMs(s.lastMs)
-    setDiscarded(s.discarded)
-    roundStateRef.current = initRoundState()
-    const freshCfg = makeRoundConfig(nums.length, settings)
-    cfgRef.current = freshCfg
-    setQuestion(makeQuestion(nums, words, roundStateRef.current, freshCfg, type))
-  }, [words, settings])
+  const resetSession = useCallback((nums: string[]) => {
+    cancel()
+    reset()
+    next(nums, makeRoundConfig(nums.length, settings))
+  }, [cancel, reset, next, settings])
 
   const handleAnswer = useCallback((value: string) => {
-    if (answered !== null || paused) return
+    if (submitted.current || paused) return
+    submitted.current = true
     const ms = elapsedMs()
     const correct = matchesAnswer(value, question.correctAnswer)
-    setAnswered(value)
-    setAnsweredCorrect(correct)
-    setLastMs(ms)
-
-    if (!wasPaused() && ms > STALE_MS) {
-      setDiscarded(true)
-      setTimeout(() => next(), 1500)
-      return
+    const discarded = !wasPaused() && ms > STALE_MS
+    setFeedback({ value, correct, ms, discarded })
+    if (!discarded) {
+      const chars = answerMode === 'typing' ? question.correctAnswer.length : 0
+      record(question.card.number, { correct, recallMs: adjustLatency(ms, answerMode, chars), hinted: false })
     }
+    schedule(() => next(activeNumbers), 1500)
+  }, [paused, elapsedMs, question, wasPaused, answerMode, record, schedule, next, activeNumbers])
 
-    const chars = answerMode === 'typing' ? question.correctAnswer.length : 0
-    const adjusted = adjustLatency(ms, answerMode, chars)
-
-    if (drillType === 'card-to-word') {
-      onRecord?.('enc', question.card.number, correct, ms, answerMode, false, chars)
-    }
-
-    if (correct) {
-      setSessionCorrect(c => c + 1)
-      setStreak(s => { const n = s + 1; setBestStreak(b => Math.max(b, n)); return n })
-    } else {
-      setSessionWrong(w => w + 1)
-      setStreak(0)
-    }
-
-    roundStateRef.current = recordAnswer(
-      roundStateRef.current, question.card.number,
-      { correct, recallMs: adjusted, hinted: false }, cfgRef.current,
-    )
-    setRoundStats(prev => applyRoundAttempt(prev, question.card.number, {
-      ok: correct, rawMs: ms, adjustedMs: adjusted, hinted: false,
-    }))
-    setTimeout(() => next(), 1500)
-  }, [answered, paused, question, answerMode, drillType, onRecord, next, elapsedMs, wasPaused])
-
-  const switchDrillType = useCallback((newType: CardsDrillType) => {
+  const switchDrillType = (newType: CardsDrillType) => {
+    if (newType === drillType) return
     safeSet(drilltypeKey, newType)
     setDrillType(newType)
-    applyReset(activeNumbers, newType)
-  }, [activeNumbers, drilltypeKey, applyReset])
+    resetSession(activeNumbers)
+  }
 
-  const toggleSuit = useCallback((suit: Suit) => {
-    setActiveSuits(prev => {
-      const next = toggleActiveSuit(prev, suit)
-      if (next === prev) return prev
-      safeSet(suitsKey, JSON.stringify([...next]))
-      const nums = numbersForSuits(next)
-      setDeckCount(prev => Math.min(prev, nums.length))
-      applyReset(nums, drillType)
-      return next
-    })
-  }, [drillType, suitsKey, applyReset])
+  const toggleSuit = (suit: Suit) => {
+    const nextSuits = toggleActiveSuit(activeSuits, suit)
+    if (nextSuits === activeSuits) return
+    setActiveSuits(nextSuits)
+    safeSet(suitsKey, JSON.stringify([...nextSuits]))
+    const nums = numbersForSuits(nextSuits)
+    setDeckCount(count => Math.min(count, nums.length))
+    resetSession(nums)
+  }
 
-  const { pct, mastered, total, all: setComplete } = roundProgress(roundStateRef.current, activeNumbers, cfg)
+  const { pct, mastered, total, all: setComplete } = progress
 
   const { card } = question
   const colorCls = card.red ? 'text-rose-500' : 'text-zinc-900'
@@ -239,10 +144,10 @@ export function CardsDrill({
       {/* Drill type toggle */}
       <div className="flex items-center gap-3 flex-wrap justify-center">
         <div className="flex gap-1 p-1 rounded-lg bg-zinc-800">
-          {drillTypes.map(t => (
+          {DRILL_TYPES.map(t => (
             <button
               key={t}
-              onClick={() => drillType !== t && switchDrillType(t)}
+              onClick={() => switchDrillType(t)}
               className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
                 drillType === t
                   ? 'bg-rose-600 text-white'
@@ -340,7 +245,7 @@ export function CardsDrill({
             <div className="w-full max-w-md -mt-4 rounded-xl border border-green-600/40 bg-green-500/10 p-4 text-center space-y-3">
               <p className="text-green-300 font-semibold">🎉 You’ve mastered all {total} — keep going or reset.</p>
               <button
-                onClick={() => applyReset(activeNumbers, drillType)}
+                onClick={() => resetSession(activeNumbers)}
                 className="flex items-center min-h-[40px] px-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium transition-colors mx-auto"
               >Keep practising</button>
             </div>
@@ -349,7 +254,7 @@ export function CardsDrill({
           {/* Card face */}
           <div className="flex flex-col items-center gap-3">
             <p className="text-xs text-zinc-600 uppercase tracking-widest">
-              {drillType === 'card-to-word' ? 'What is the word for' : 'What is the number for'}
+              What is the word for
             </p>
             <div className={`relative flex flex-col items-center justify-center w-36 h-52 rounded-2xl bg-zinc-100 shadow-2xl border-2 border-zinc-300 select-none ${paused ? 'opacity-0' : ''}`}>
               <div className={`absolute top-2.5 left-3 flex flex-col items-center leading-none ${colorCls}`}>
@@ -363,9 +268,7 @@ export function CardsDrill({
                 <span className="text-sm">{card.suit}</span>
               </div>
             </div>
-            {drillType === 'card-to-word' && (
-              <p className="text-xs text-zinc-600 font-mono tabular-nums">= {card.number}</p>
-            )}
+            <p className="text-xs text-zinc-600 font-mono tabular-nums">= {card.number}</p>
           </div>
 
           {paused ? (
@@ -388,22 +291,21 @@ export function CardsDrill({
               ) : (
                 <TypingInput
                   onAnswer={handleAnswer}
-                  answeredCorrect={answeredCorrect}
+                  answeredCorrect={feedback?.correct ?? null}
                   correctAnswer={question.correctAnswer}
-                  placeholder={drillType === 'card-to-number' ? 'Type the number (e.g. 14)' : 'Type the word...'}
-                  numeric={drillType === 'card-to-number'}
+                  placeholder="Type the word..."
                 />
               )}
-              {answered !== null && lastMs !== null && (
-                discarded ? (
+              {feedback && (
+                feedback.discarded ? (
                   <p className="text-center text-sm text-zinc-500">
                     ⏱ Not counted — timer ran too long (use ⏸ Pause)
                   </p>
                 ) : (
                   <p className={`text-center text-sm font-mono tabular-nums ${
-                    recallColor(adjustLatency(lastMs, answerMode, answerMode === 'typing' ? question.correctAnswer.length : 0))
+                    recallColor(adjustLatency(feedback.ms, answerMode, answerMode === 'typing' ? question.correctAnswer.length : 0))
                   }`}>
-                    {(lastMs / 1000).toFixed(1)}s
+                    {(feedback.ms / 1000).toFixed(1)}s
                   </p>
                 )
               )}

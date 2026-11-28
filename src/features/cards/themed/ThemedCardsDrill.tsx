@@ -15,7 +15,6 @@ export function ThemedCardsDrill({ answerMode }: { answerMode: AnswerMode }) {
       <CardsDrill
         answerMode={answerMode}
         words={words}
-        drillTypes={['card-to-word', 'deck-memo']}
         storagePrefix="major-themed-cards"
         onEditWords={() => setShowWords(true)}
       />

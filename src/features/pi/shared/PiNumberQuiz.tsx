@@ -5,6 +5,7 @@ import { PiBatchInput } from '@/features/pi/shared/PiBatchInput'
 import { shuffle, pickDistractors } from '@/core/scoring/quiz'
 import { summarizeBatchTimings, type BatchTiming } from '@/core/ui/numericInput'
 import { addAttemptRaw } from '@/core/scoring/attemptStore'
+import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { addPiSession, isFromStartRecord, loadPiSessions } from '@/features/pi/shared/piStats'
 import { PiMistakeStoryReview } from '@/features/pi/shared/story/PiMistakeStoryReview'
 import { RecordFireworks } from '@/features/pi/shared/RecordFireworks'
@@ -81,6 +82,8 @@ export function PiNumberQuiz({
   const previousAnswerModeRef = useRef(answerMode)
   const historyEndRef = useRef<HTMLDivElement>(null)
   const completionReportedRef = useRef(false)
+  const submitted = useRef(false)
+  const { schedule, cancel } = useDelayedAdvance()
 
   const labels = useMemo<PiQuizLabels>(() => labelsProp ?? {
     prompt: idx => `Pair ${anchor + idx}`,
@@ -135,31 +138,34 @@ export function PiNumberQuiz({
     }
     const nextIdx = nqIdx + typedValues.length
     const delay = correctness.every(Boolean) ? 100 : 1200
-    if (nextIdx >= sequence.length) {
-      setTimeout(() => setPhase('result'), delay)
-    } else {
-      setTimeout(() => {
-        setNqAnswered(null)
-        setNqAnsweredCorrect(null)
-        setNqBatchCorrect(null)
-        setNqOptions(numberMcOptions(sequence[nextIdx], mcPool))
-        nqStartedAtRef.current = performance.now()
-        setNqIdx(nextIdx)
-      }, delay)
-    }
-  }, [nqIdx, sequence, mcPool, anchor, recordAttempts, onPairAnswered, reviewStoriesOnMistake])
+    schedule(() => {
+      if (nextIdx >= sequence.length) {
+        setPhase('result')
+        return
+      }
+      submitted.current = false
+      setNqAnswered(null)
+      setNqAnsweredCorrect(null)
+      setNqBatchCorrect(null)
+      setNqOptions(numberMcOptions(sequence[nextIdx], mcPool))
+      nqStartedAtRef.current = performance.now()
+      setNqIdx(nextIdx)
+    }, delay)
+  }, [nqIdx, sequence, mcPool, anchor, recordAttempts, onPairAnswered, reviewStoriesOnMistake, schedule])
 
   const handleNumberAnswer = useCallback((value: string) => {
-    if (nqAnswered !== null) return
+    if (submitted.current) return
+    submitted.current = true
     const ok = value.trim() === sequence[nqIdx]
     const ms = Math.max(0, performance.now() - nqStartedAtRef.current)
     setNqAnswered(value)
     setNqAnsweredCorrect(ok)
     advanceNumberQuiz([value], [ok], ms)
-  }, [nqAnswered, sequence, nqIdx, advanceNumberQuiz])
+  }, [sequence, nqIdx, advanceNumberQuiz])
 
   const handleNumberBatchAnswer = useCallback((values: string[]) => {
-    if (nqAnswered !== null) return
+    if (submitted.current) return
+    submitted.current = true
     const expected = sequence.slice(nqIdx, nqIdx + values.length)
     const correctness = values.map((value, index) => value === expected[index])
     const ms = Math.max(0, performance.now() - nqStartedAtRef.current)
@@ -167,9 +173,11 @@ export function PiNumberQuiz({
     setNqAnsweredCorrect(correctness.every(Boolean))
     setNqBatchCorrect(correctness)
     advanceNumberQuiz(values, correctness, ms)
-  }, [nqAnswered, sequence, nqIdx, advanceNumberQuiz])
+  }, [sequence, nqIdx, advanceNumberQuiz])
 
   const restart = useCallback(() => {
+    cancel()
+    submitted.current = false
     completionReportedRef.current = false
     setNqIdx(0)
     setNqAnswered(null)
@@ -182,7 +190,7 @@ export function PiNumberQuiz({
     setNewRecordDigits(null)
     nqStartedAtRef.current = performance.now()
     setPhase('quiz')
-  }, [sequence, mcPool])
+  }, [sequence, mcPool, cancel])
 
   const nqCorrectCount = nqResults.filter(r => r.ok).length
   const nqTimingStats = summarizeBatchTimings(nqBatchTimings)

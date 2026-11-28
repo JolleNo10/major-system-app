@@ -69,6 +69,13 @@ into `core/`.
 - Scheduling constants and algorithms used by existing drills stay in
   `scoring/`; feature-specific eligibility, batching, and completion rules stay
   in the feature caller.
+- Core owns common ephemeral round scheduling and session-score orchestration.
+  `useRoundSession` is the React integration seam for `roundScheduler`.
+  Feature controllers own question construction, accepted-answer policy,
+  persistence, timing policy, and workflow progression. A generic quiz
+  controller was rejected because Major System, Themed Cards, and PAO have
+  different question structures, scoring orchestration, and progression
+  semantics.
 - Reusable UI components accept data and callbacks. `WordListGrid` accepts
   optional accuracy counts from its caller. Having the grid load Major System
   statistics was rejected because shared presentation should be independent
@@ -109,6 +116,7 @@ database schema and attempt readiness contract.
 - `src/core/scoring/scoring.ts`
 - `src/core/scoring/sm2.ts`
 - `src/core/scoring/roundScheduler.ts`
+- `src/core/scoring/useRoundSession.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/core/createWordStore.tsx`
 - `src/core/storage.ts`

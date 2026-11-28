@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
+import { useState, useCallback, useMemo, useEffect, useLayoutEffect, useRef } from 'react'
 import { useWords } from '@/features/major-system/WordsContext'
 import { recordMajorAnswer } from './majorStats'
 import { MultipleChoice } from '@/core/ui/MultipleChoice'
@@ -12,10 +12,9 @@ import { STALE_MS } from '@/core/scoring/scoring'
 import { adjustLatency } from '@/core/scoring/typingSpeed'
 import { recallColor } from '@/core/scoring/recallColor'
 import { isOverlayOpen } from '@/core/ui/overlayGuard'
-import {
-  makeRoundConfig, initRoundState, selectNext, recordAnswer, roundProgress,
-  type RoundState, type RoundConfig,
-} from '@/core/scoring/roundScheduler'
+import { makeRoundConfig, type RoundConfig } from '@/core/scoring/roundScheduler'
+import { useRoundSession } from '@/core/scoring/useRoundSession'
+import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { applyRoundAttempt, type RoundStat } from '@/core/scoring/roundStats'
 import { useAnswerTimer } from '@/core/scoring/useAnswerTimer'
 import { useSettings } from '@/app/settings/SettingsContext'
@@ -40,14 +39,7 @@ export interface DrillConfig {
   inputNumeric?: boolean
 }
 
-function makeQuestion(
-  config: DrillConfig,
-  pool: string[],
-  words: Record<string, string>,
-  state: RoundState,
-  cfg: RoundConfig,
-): DrillQuestion {
-  const number = selectNext(state, pool, cfg)
+function makeQuestion(config: DrillConfig, number: string, words: Record<string, string>): DrillQuestion {
   return { number, ...config.build(number, words) }
 }
 
@@ -75,60 +67,47 @@ export function WordNumberDrill({ config, answerMode, pool: customPool }: Props)
     return allNums
   }, [allNums, customPool, low, high])
 
-  // Per-session scheduler config (batch-relative) + ephemeral round state. The
-  // state lives in a ref so selection always reads the latest; a setRoundStats
-  // call after every answer drives the re-render that re-reads it.
-  const cfg = useMemo(
-    () => makeRoundConfig(pool.length, settings),
-    [pool.length, settings], // makeRoundConfig only reads the two mastery settings
-  )
-  const cfgRef = useRef(cfg)
-  cfgRef.current = cfg
-  const roundStateRef = useRef<RoundState>(initRoundState())
+  const cfg = useMemo(() => makeRoundConfig(pool.length, settings), [pool.length, settings])
+  const {
+    correct: sessionCorrect, wrong: sessionWrong, streak, bestStreak, progress,
+    select, record, reset,
+  } = useRoundSession(pool, cfg)
+  const { schedule, cancel } = useDelayedAdvance()
 
-  const [question, setQuestion] = useState(() => makeQuestion(config, pool, words, roundStateRef.current, cfg))
+  const [question, setQuestion] = useState(() => makeQuestion(config, select(pool, cfg), words))
   const [answered, setAnswered] = useState<string | null>(null)
   const [answeredCorrect, setAnsweredCorrect] = useState<boolean | null>(null)
-  const [sessionCorrect, setSessionCorrect] = useState(0)
-  const [sessionWrong, setSessionWrong] = useState(0)
-  const [streak, setStreak] = useState(0)
-  const [bestStreak, setBestStreak] = useState(0)
   const [lastMs, setLastMs] = useState<number | null>(null)
   const [hintUsed, setHintUsed] = useState(false)
   const [discarded, setDiscarded] = useState(false)
+  const submitted = useRef(false)
 
   const { paused, togglePause, elapsedMs, wasPaused } = useAnswerTimer(question, answered)
 
-  const next = useCallback(() => {
-    setQuestion(makeQuestion(config, pool, words, roundStateRef.current, cfgRef.current))
+  const next = useCallback((freshConfig?: RoundConfig) => {
+    setQuestion(makeQuestion(config, select(pool, freshConfig), words))
+    submitted.current = false
     setAnswered(null)
     setAnsweredCorrect(null)
     setLastMs(null)
     setHintUsed(false)
     setDiscarded(false)
-  }, [config, pool, words])
+  }, [config, pool, select, words])
 
   const resetRound = useCallback(() => {
+    cancel()
+    reset()
     setRoundStats({})
-    setSessionCorrect(0)
-    setSessionWrong(0)
-    setStreak(0)
-    setBestStreak(0)
-    setAnswered(null)
-    setAnsweredCorrect(null)
-    setLastMs(null)
-    setHintUsed(false)
-    setDiscarded(false)
-    roundStateRef.current = initRoundState()
-    setQuestion(makeQuestion(config, pool, words, roundStateRef.current, cfgRef.current))
-  }, [config, pool, words])
+    next(cfg)
+  }, [cancel, reset, next, cfg])
 
-  // Range change (new segment) → fresh round
-  const isFirstRender = useRef(true)
-  useEffect(() => {
-    if (isFirstRender.current) { isFirstRender.current = false; return }
+  const previousPool = useRef(pool)
+  useLayoutEffect(() => {
+    const previous = previousPool.current
+    previousPool.current = pool
+    if (previous.length === pool.length && previous.every((number, i) => number === pool[i])) return
     resetRound()
-  }, [pool]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pool, resetRound])
 
   // Keyboard: h reveals hint (encoding only), p toggles pause (blocked when
   // typing in an input or when an overlay is covering the drill)
@@ -136,24 +115,26 @@ export function WordNumberDrill({ config, answerMode, pool: customPool }: Props)
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || isOverlayOpen()) return
       if (config.showHint && (e.key === 'h' || e.key === 'H') && !hintUsed) setHintUsed(true)
-      if (e.key === 'p' || e.key === 'P') togglePause()
+      if (!submitted.current && (e.key === 'p' || e.key === 'P')) togglePause()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [config.showHint, hintUsed, togglePause])
 
   const handleAnswer = useCallback((value: string) => {
-    if (answered !== null || paused) return
+    if (submitted.current || paused) return
+    submitted.current = true
     const ms = elapsedMs()
     const correct = config.isCorrect(value, question.answer)
     setAnswered(value)
     setAnsweredCorrect(correct)
     setLastMs(ms)
 
+    schedule(next, 1500)
+
     // Idle / walked-away answer (and pause wasn't used) → discard, don't record
     if (!wasPaused() && ms > STALE_MS) {
       setDiscarded(true)
-      setTimeout(() => next(), 1500)
       return
     }
 
@@ -161,27 +142,13 @@ export function WordNumberDrill({ config, answerMode, pool: customPool }: Props)
     const adjusted = adjustLatency(ms, answerMode, chars)
     const hinted = config.showHint && hintUsed
     recordMajorAnswer(config.dir, question.number, correct, ms, answerMode, hinted, chars)
-    if (correct) {
-      setSessionCorrect(c => c + 1)
-      setStreak(s => { const n = s + 1; setBestStreak(b => Math.max(b, n)); return n })
-    } else {
-      setSessionWrong(w => w + 1)
-      setStreak(0)
-    }
-    // Feed the answer to the round scheduler (mastery/spacing) and the display
-    // stats. setRoundStats drives the re-render that re-reads roundStateRef.
-    roundStateRef.current = recordAnswer(
-      roundStateRef.current, question.number,
-      { correct, recallMs: adjusted, hinted }, cfgRef.current,
-    )
+    record(question.number, { correct, recallMs: adjusted, hinted })
     setRoundStats(prev => applyRoundAttempt(prev, question.number, {
       ok: correct, rawMs: ms, adjustedMs: adjusted, hinted,
     }))
-    setTimeout(() => next(), 1500)
-  }, [answered, paused, question, answerMode, config, next, hintUsed, elapsedMs, wasPaused])
+  }, [paused, question, answerMode, config, next, hintUsed, elapsedMs, wasPaused, schedule, record])
 
   // Round mastery — how well the full selected set is known (continuous + counts)
-  const progress = roundProgress(roundStateRef.current, pool, cfg)
   const { pct, mastered, total, all: setComplete, masteredSet } = progress
   const width = high - low + 1
   const nextLow = high < 99 ? high + 1 : 0

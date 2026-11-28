@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSettings } from '@/app/settings/SettingsContext'
 import { usePaoCards } from '@/features/cards/pao/PaoCardsContext'
 import { MultipleChoice } from '@/core/ui/MultipleChoice'
@@ -7,12 +7,10 @@ import { PaoWordsOverlay } from '@/features/cards/pao/PaoWordsOverlay'
 import { PaoDeckMemoDrill } from '@/features/cards/pao/PaoDeckMemoDrill'
 import { adjustLatency } from '@/core/scoring/typingSpeed'
 import { masteryFastMs } from '@/core/scoring/scoring'
-import {
-  makeRoundConfig, initRoundState, selectNext, recordAnswer, roundProgress,
-  type RoundState, type RoundConfig,
-} from '@/core/scoring/roundScheduler'
+import { makeRoundConfig, type RoundConfig, type RoundSettings } from '@/core/scoring/roundScheduler'
+import { useRoundSession } from '@/core/scoring/useRoundSession'
+import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { shuffle, pickDistractors } from '@/core/scoring/quiz'
-import { applyRoundAttempt, type RoundStat } from '@/core/scoring/roundStats'
 import { readString, safeSet } from '@/core/storage'
 import { matchesAnswerLoose } from '@/core/answerMatch'
 import { CARDS } from '@/core/cards'
@@ -33,7 +31,18 @@ type PaoDrillType = 'encode' | 'decode' | 'deck-memo'
 // that card's MC options. With N fields selected there are N items, each a
 // different card, so the user identifies several cards from mixed cues at once.
 interface DecodeItem { field: PaoField; card: Card; options: string[] }
-type DecodeAnswer = { chosen: string; correct: boolean }
+type DecodeAnswers = Partial<Record<PaoField, { chosen: string; correct: boolean }>>
+type Question = { type: 'encode'; card: Card } | { type: 'decode'; items: DecodeItem[] }
+
+function effectivePool(type: PaoDrillType, numbers: string[], singleSuit: boolean, range: [number, number]) {
+  return type === 'encode' && singleSuit ? limitByRank(numbers, range) : numbers
+}
+
+function makePaoRoundConfig(type: PaoDrillType, size: number, settings: RoundSettings): RoundConfig {
+  // Encode recalls three fields together. Decode records each field individually.
+  const fields = type === 'encode' ? PAO_FIELDS.length : 1
+  return makeRoundConfig(size, settings, { fastMs: masteryFastMs(settings.masteryLatencyFactor) * fields })
+}
 
 const DRILL_LABELS: Record<PaoDrillType, string> = {
   encode: 'Encode',
@@ -91,121 +100,87 @@ export function PaoCardsDrill({ answerMode }: Props) {
     () => loadDecodeFields(decodeFieldsKey, legacyDecodeFieldKey))
 
   const [activeSuits, setActiveSuits] = useState<Set<Suit>>(() => loadSuits(suitsKey))
-  const activeNumbers = numbersForSuits(activeSuits)
+  const activeNumbers = useMemo(() => numbersForSuits(activeSuits), [activeSuits])
 
-  // Rank range narrows the Encode pool when exactly one suit is selected.
   const [rankRange, setRankRange] = useState<[number, number]>(() => loadRankRange(rankRangeKey))
   const singleSuit = activeSuits.size === 1
-  // Card pool for Encode/Decode: Encode with a single suit is limited to the rank
-  // window; Decode uses the full suit. (Deck Memo builds its own deck from all cards.)
-  const poolFor = (t: PaoDrillType) =>
-    t === 'encode' && singleSuit ? limitByRank(activeNumbers, rankRange) : activeNumbers
-  const drillNumbers = poolFor(drillType)
-
-  const [deckCount, setDeckCount] = useState<number>(() => loadDeckCount(deckCountKey, numbersForSuits(loadSuits(suitsKey)).length))
-
-  // Selected Decode hint fields in canonical P/A/O order (stable while unchanged).
-  const orderedDecodeFields = useMemo(() => PAO_FIELDS.filter(f => decodeFields.has(f)), [decodeFields])
-
-  // Encode asks for all three fields at once, so its recall latency is roughly the
-  // sum of three recalls — judge mastery against a proportionally larger speed bar
-  // so a card can still count as mastered. Decode is a single recall (bar ×1).
-  const masteryFields = drillType === 'encode' ? PAO_FIELDS.length : 1
-
-  // ── Per-question state ──────────────────────────────────────────────────────
-  const [roundStats, setRoundStats] = useState<Record<string, RoundStat>>({})
-  // Per-session round scheduler (config carries the ×masteryFields speed bar).
-  const cfg = useMemo<RoundConfig>(
-    () => makeRoundConfig(drillNumbers.length, settings, {
-      fastMs: masteryFastMs(settings.masteryLatencyFactor) * masteryFields,
-    }),
-    [drillNumbers.length, settings, masteryFields],
+  const drillNumbers = useMemo(
+    () => effectivePool(drillType, activeNumbers, singleSuit, rankRange),
+    [drillType, activeNumbers, singleSuit, rankRange],
   )
-  const cfgRef = useRef(cfg)
-  cfgRef.current = cfg
-  const roundStateRef = useRef<RoundState>(initRoundState())
-  const prevDecodeNumsRef = useRef<Set<string>>(new Set()) // last Decode question's cards
-  const startRef = useRef<number>(Date.now())
-  const prevAnswerAtRef = useRef<number>(Date.now())  // per Decode item timing
+  const [deckCount, setDeckCount] = useState(() => loadDeckCount(deckCountKey, activeNumbers.length))
+  const orderedDecodeFields = useMemo(() => PAO_FIELDS.filter(f => decodeFields.has(f)), [decodeFields])
+  const cfg = useMemo(
+    () => makePaoRoundConfig(drillType, drillNumbers.length, settings),
+    [drillType, drillNumbers.length, settings],
+  )
+  const {
+    correct: sessionCorrect, wrong: sessionWrong, streak, bestStreak, progress,
+    select, record, reset,
+  } = useRoundSession(drillNumbers, cfg)
+  const { schedule, cancel } = useDelayedAdvance()
 
-  const pickCard = useCallback((nums: string[]): Card => {
-    const number = selectNext(roundStateRef.current, nums, cfgRef.current)
-    return CARD_BY_NUMBER.get(number)!
-  }, [])
+  // Decode cues use distinct cards, avoiding the previous question's cards
+  // when possible. Relax the previous-question exclusion first.
+  const makeQuestion = useCallback((
+    type: PaoDrillType,
+    nums: string[],
+    fields: PaoField[],
+    previousItems: DecodeItem[] = [],
+    freshConfig?: RoundConfig,
+  ): Question | null => {
+    if (type === 'deck-memo') return null
+    if (type === 'encode') return { type, card: CARD_BY_NUMBER.get(select(nums, freshConfig))! }
 
-  // Build one Decode item per hint field, each from a *distinct* card (so Person,
-  // Action, Object cues point at different cards). Also excludes the previous
-  // question's cards so none repeats back-to-back (relaxed if the pool is too
-  // small). Each item carries its own MC card options.
-  const buildDecodeItems = useCallback((fields: PaoField[], nums: string[]): DecodeItem[] => {
-    const prev = prevDecodeNumsRef.current
+    const previous = new Set(previousItems.map(item => item.card.number))
     const used = new Set<string>()
     const items = fields.map(field => {
-      let avail = nums.filter(n => !used.has(n) && !prev.has(n))
-      if (avail.length === 0) avail = nums.filter(n => !used.has(n))
-      if (avail.length === 0) avail = nums
-      const number = selectNext(roundStateRef.current, avail, cfgRef.current)
+      let available = nums.filter(n => !used.has(n) && !previous.has(n))
+      if (available.length === 0) available = nums.filter(n => !used.has(n))
+      if (available.length === 0) available = nums
+      const number = select(available, freshConfig)
       used.add(number)
-      const c = CARD_BY_NUMBER.get(number)!
+      const card = CARD_BY_NUMBER.get(number)!
       const distractors = pickDistractors(number, nums).map(n => cardLabel(CARD_BY_NUMBER.get(n)!))
-      return { field, card: c, options: shuffle([cardLabel(c), ...distractors]) }
+      return { field, card, options: shuffle([cardLabel(card), ...distractors]) }
     })
-    prevDecodeNumsRef.current = new Set(items.map(i => i.card.number))
-    return items
-  }, [])
+    return { type, items }
+  }, [select])
 
-  const [card, setCard] = useState<Card>(() => pickCard(drillNumbers))
-  const [decodeItems, setDecodeItems] = useState<DecodeItem[]>(() => buildDecodeItems(orderedDecodeFields, drillNumbers))
-
+  const [question, setQuestion] = useState(() => makeQuestion(drillType, drillNumbers, orderedDecodeFields, [], cfg))
+  const card = question?.type === 'encode' ? question.card : null
+  const decodeItems = question?.type === 'decode' ? question.items : null
   const [encodeInput, setEncodeInput] = useState(emptyInput)
   const [encodeResult, setEncodeResult] = useState<Record<PaoField, boolean> | null>(null)
-  const [decodeAnswers, setDecodeAnswers] = useState<Partial<Record<PaoField, DecodeAnswer>>>({})
-  // Typed card code per Decode cue (typing mode; inline like Encode's inputs).
+  const [decodeAnswers, setDecodeAnswers] = useState<DecodeAnswers>({})
   const [decodeInput, setDecodeInput] = useState<Partial<Record<PaoField, string>>>({})
-
-  const [sessionCorrect, setSessionCorrect] = useState(0)
-  const [sessionWrong, setSessionWrong] = useState(0)
-  const [streak, setStreak] = useState(0)
-  const [bestStreak, setBestStreak] = useState(0)
-
+  const encodeSubmitted = useRef(false)
+  const currentDecodeAnswers = useRef(decodeAnswers)
+  const answerStartedAt = useRef(Date.now())
   const encodeRef = useRef<HTMLInputElement>(null)
+  const encodeFocus = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const decodeRefs = useRef<Partial<Record<PaoField, HTMLInputElement | null>>>({})
 
-  const resetQuestionState = () => {
+  const showQuestion = useCallback((next: Question | null) => {
+    setQuestion(next)
+    encodeSubmitted.current = false
     setEncodeInput(emptyInput)
     setEncodeResult(null)
-    setDecodeAnswers({})
+    currentDecodeAnswers.current = {}
+    setDecodeAnswers(currentDecodeAnswers.current)
     setDecodeInput({})
-    startRef.current = Date.now()
-    prevAnswerAtRef.current = Date.now()
-  }
+    answerStartedAt.current = Date.now()
+  }, [])
 
-  // Advance to a fresh question: a new Encode card and a fresh Decode item set.
-  const nextQuestion = useCallback((nums: string[], fields: PaoField[]) => {
-    setCard(pickCard(nums))
-    setDecodeItems(buildDecodeItems(fields, nums))
-    resetQuestionState()
-    setTimeout(() => encodeRef.current?.focus(), 40)
-  }, [pickCard, buildDecodeItems])
+  useLayoutEffect(() => () => clearTimeout(encodeFocus.current), [])
 
   const registerResult = (number: string, correct: boolean, rawMs: number, chars: number) => {
-    if (correct) {
-      setSessionCorrect(c => c + 1)
-      setStreak(s => { const n = s + 1; setBestStreak(b => Math.max(b, n)); return n })
-    } else {
-      setSessionWrong(w => w + 1)
-      setStreak(0)
-    }
-    const adjusted = adjustLatency(rawMs, 'typing', chars)
-    roundStateRef.current = recordAnswer(
-      roundStateRef.current, number, { correct, recallMs: adjusted, hinted: false }, cfgRef.current,
-    )
-    setRoundStats(prev => applyRoundAttempt(prev, number, { ok: correct, rawMs, adjustedMs: adjusted, hinted: false }))
+    record(number, { correct, recallMs: adjustLatency(rawMs, 'typing', chars), hinted: false })
   }
 
-  // ── Encode: submit all three fields ─────────────────────────────────────────
-  const submitEncode = useCallback(() => {
-    if (encodeResult !== null) return
+  const submitEncode = () => {
+    if (!card || encodeSubmitted.current) return
+    encodeSubmitted.current = true
     const answers = byNumber[card.number]
     const perField = {
       person: matchesAnswerLoose(encodeInput.person, answers.person),
@@ -215,108 +190,89 @@ export function PaoCardsDrill({ answerMode }: Props) {
     const correct = perField.person && perField.action && perField.object
     setEncodeResult(perField)
     const chars = answers.person.length + answers.action.length + answers.object.length
-    registerResult(card.number, correct, Date.now() - startRef.current, chars)
-    setTimeout(() => nextQuestion(drillNumbers, orderedDecodeFields), correct ? 1500 : 2400)
-  }, [encodeResult, byNumber, card, encodeInput, drillNumbers, orderedDecodeFields, nextQuestion])
+    registerResult(card.number, correct, Date.now() - answerStartedAt.current, chars)
+    schedule(() => {
+      showQuestion(makeQuestion('encode', drillNumbers, orderedDecodeFields))
+      clearTimeout(encodeFocus.current)
+      encodeFocus.current = setTimeout(() => encodeRef.current?.focus(), 40)
+    }, correct ? 1500 : 2400)
+  }
 
-  // ── Decode: answer one item (identify its card) ──────────────────────────────
-  const answerDecodeItem = (field: PaoField, value: string) => {
-    if (decodeAnswers[field]) return
-    const item = decodeItems.find(i => i.field === field)
-    if (!item) return
+  const answerDecodeItem = (item: DecodeItem, value: string) => {
+    const previous = currentDecodeAnswers.current
+    if (previous[item.field]) return
     const correct = answerMode === 'multiple-choice'
       ? value === cardLabel(item.card)
       : parseCardCode(value)?.number === item.card.number
+    const next = { ...previous, [item.field]: { chosen: value, correct } }
+    currentDecodeAnswers.current = next
+    setDecodeAnswers(next)
     const now = Date.now()
-    const rawMs = now - prevAnswerAtRef.current
-    prevAnswerAtRef.current = now
     const chars = answerMode === 'typing' ? cardLabel(item.card).length : 0
-    registerResult(item.card.number, correct, rawMs, chars)
-    setDecodeAnswers(prev => ({ ...prev, [field]: { chosen: value, correct } }))
-    // Typing: jump focus to the next still-unanswered cue.
-    if (answerMode === 'typing') {
-      const answered = new Set([...Object.keys(decodeAnswers), field])
-      const next = orderedDecodeFields.find(f => !answered.has(f))
-      if (next) setTimeout(() => decodeRefs.current[next]?.focus(), 30)
-    }
+    registerResult(item.card.number, correct, now - answerStartedAt.current, chars)
+    answerStartedAt.current = now
   }
 
-  // Advance once every Decode item is answered.
   useEffect(() => {
-    if (drillType !== 'decode' || decodeItems.length === 0) return
-    if (Object.keys(decodeAnswers).length < decodeItems.length) return
-    const allCorrect = decodeItems.every(i => decodeAnswers[i.field]?.correct)
-    const t = setTimeout(
-      () => nextQuestion(drillNumbers, orderedDecodeFields),
+    if (!decodeItems?.length || decodeItems.some(item => !decodeAnswers[item.field])) return
+    const allCorrect = decodeItems.every(item => decodeAnswers[item.field]?.correct)
+    schedule(
+      () => showQuestion(makeQuestion('decode', drillNumbers, orderedDecodeFields, decodeItems)),
       allCorrect ? 1400 : 2000,
     )
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [decodeAnswers, decodeItems, drillType])
+    return cancel
+  }, [decodeAnswers, decodeItems, drillNumbers, orderedDecodeFields, schedule, cancel, showQuestion, makeQuestion])
 
-  // Focus the first cue's card input on each new Decode question (typing mode).
-  useEffect(() => {
-    if (drillType !== 'decode' || answerMode !== 'typing') return
-    const first = orderedDecodeFields[0]
-    const t = setTimeout(() => first && decodeRefs.current[first]?.focus(), 40)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drillType, answerMode, decodeItems])
+  useLayoutEffect(() => {
+    if (!decodeItems || answerMode !== 'typing') return
+    const next = decodeItems.find(item => !decodeAnswers[item.field])
+    if (!next) return
+    const delay = Object.keys(decodeAnswers).length === 0 ? 40 : 30
+    const timer = setTimeout(() => decodeRefs.current[next.field]?.focus(), delay)
+    return () => clearTimeout(timer)
+  }, [answerMode, decodeAnswers, decodeItems])
 
-  // ── Toggles (reset session) ─────────────────────────────────────────────────
-  const resetSession = (nums: string[]) => {
-    setRoundStats({})
-    roundStateRef.current = initRoundState()
-    prevDecodeNumsRef.current = new Set()
-    setSessionCorrect(0); setSessionWrong(0); setStreak(0); setBestStreak(0)
-    setCard(pickCard(nums))
-    setDecodeItems(buildDecodeItems(orderedDecodeFields, nums))
-    resetQuestionState()
+  const resetSession = (type: PaoDrillType, nums: string[]) => {
+    cancel()
+    clearTimeout(encodeFocus.current)
+    reset()
+    const freshConfig = makePaoRoundConfig(type, nums.length, settings)
+    showQuestion(makeQuestion(type, nums, orderedDecodeFields, [], freshConfig))
   }
 
-  const switchDrillType = (t: PaoDrillType) => {
-    if (t === drillType) return
-    safeSet(drilltypeKey, t)
-    setDrillType(t)
-    resetSession(poolFor(t))
+  const switchDrillType = (type: PaoDrillType) => {
+    if (type === drillType) return
+    safeSet(drilltypeKey, type)
+    setDrillType(type)
+    resetSession(type, effectivePool(type, activeNumbers, singleSuit, rankRange))
   }
 
-  // Toggle a Decode hint field (min one). Each field is its own sub-question from a
-  // different card, so adding/removing one rebuilds the current item set (keeps the
-  // running score).
-  const toggleDecodeField = (f: PaoField) => {
-    setDecodeFields(prev => {
-      if (prev.has(f) && prev.size === 1) return prev
-      const next = new Set(prev)
-      if (next.has(f)) next.delete(f); else next.add(f)
-      safeSet(decodeFieldsKey, JSON.stringify([...next]))
-      const fields = PAO_FIELDS.filter(x => next.has(x))
-      setDecodeItems(buildDecodeItems(fields, drillNumbers))
-      setDecodeAnswers({})
-      setDecodeInput({})
-      prevAnswerAtRef.current = Date.now()
-      return next
-    })
+  // Changing Decode cues replaces the question while keeping the round score.
+  const toggleDecodeField = (field: PaoField) => {
+    if (decodeFields.has(field) && decodeFields.size === 1) return
+    const next = new Set(decodeFields)
+    if (next.has(field)) next.delete(field)
+    else next.add(field)
+    cancel()
+    safeSet(decodeFieldsKey, JSON.stringify([...next]))
+    setDecodeFields(next)
+    const fields = PAO_FIELDS.filter(f => next.has(f))
+    showQuestion(makeQuestion('decode', drillNumbers, fields, decodeItems ?? []))
   }
 
   const toggleSuit = (suit: Suit) => {
-    setActiveSuits(prev => {
-      const next = toggleActiveSuit(prev, suit)
-      if (next === prev) return prev
-      safeSet(suitsKey, JSON.stringify([...next]))
-      const nums = numbersForSuits(next)
-      setDeckCount(dc => Math.min(dc, nums.length))
-      const singleNext = next.size === 1
-      const pool = drillType === 'encode' && singleNext ? limitByRank(nums, rankRange) : nums
-      resetSession(pool)
-      return next
-    })
+    const nextSuits = toggleActiveSuit(activeSuits, suit)
+    if (nextSuits === activeSuits) return
+    setActiveSuits(nextSuits)
+    safeSet(suitsKey, JSON.stringify([...nextSuits]))
+    const nums = numbersForSuits(nextSuits)
+    setDeckCount(count => Math.min(count, nums.length))
+    resetSession(drillType, effectivePool(drillType, nums, nextSuits.size === 1, rankRange))
   }
 
-  const { pct, mastered, total, all: setComplete } = roundProgress(roundStateRef.current, drillNumbers, cfg)
-
-  const colorCls = card.red ? 'text-rose-500' : 'text-zinc-900'
-  const answers = byNumber[card.number]
+  const { pct, mastered, total, all: setComplete } = progress
+  const colorCls = card?.red ? 'text-rose-500' : 'text-zinc-900'
+  const answers = card && byNumber[card.number]
 
   return (
     <div className="flex flex-col items-center gap-8 py-4">
@@ -353,7 +309,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
             onChange={(lo, hi) => {
               setRankRange([lo, hi])
               safeSet(rankRangeKey, JSON.stringify([lo, hi]))
-              resetSession(limitByRank(activeNumbers, [lo, hi]))
+              resetSession('encode', limitByRank(activeNumbers, [lo, hi]))
             }}
           />
         </div>
@@ -411,7 +367,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
             <div className="w-full max-w-md -mt-4 rounded-xl border border-green-600/40 bg-green-500/10 p-4 text-center space-y-3">
               <p className="text-green-300 font-semibold">🎉 You’ve mastered all {total} — keep going or reset.</p>
               <button
-                onClick={() => resetSession(drillNumbers)}
+                onClick={() => resetSession(drillType, drillNumbers)}
                 className="flex items-center min-h-[40px] px-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium transition-colors mx-auto"
               >Keep practising</button>
             </div>
@@ -434,7 +390,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
             </div>
           )}
 
-          {drillType === 'encode' ? (
+          {card && answers ? (
             /* ── Encode: card → type all three ── */
             <div className="flex flex-col items-center gap-5 w-full max-w-md">
               <p className="text-xs uppercase tracking-widest text-zinc-600">
@@ -505,7 +461,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
             </div>
           ) : (
             /* ── Decode: each hint field → identify its (distinct) card ── */
-            (() => {
+            decodeItems && (() => {
               const multi = decodeItems.length > 1
               return (
             <div className="flex flex-col items-center gap-5 w-full max-w-md">
@@ -545,7 +501,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
                             if (e.key === 'Enter') {
                               e.preventDefault()
                               const v = (decodeInput[item.field] ?? '').trim()
-                              if (v && !ans) answerDecodeItem(item.field, v)
+                              if (v && !ans) answerDecodeItem(item, v)
                             }
                           }}
                           placeholder="Type the card (e.g. 5♣, KS)"
@@ -573,7 +529,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
                         <MultipleChoice
                           options={item.options}
                           correctAnswer={cardLabel(item.card)}
-                          onAnswer={v => answerDecodeItem(item.field, v)}
+                          onAnswer={v => answerDecodeItem(item, v)}
                           answered={ans?.chosen ?? null}
                           keyboard={!multi}
                         />

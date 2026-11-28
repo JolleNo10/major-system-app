@@ -7,7 +7,7 @@ import { DeckMemoResult } from '@/features/cards/shared/DeckMemoResult'
 import { CardFace } from '@/features/cards/shared/CardFace'
 import { buildDeck, parseCardCode } from '@/features/cards/shared/deck'
 import { useDeckMemoHistory } from '@/features/cards/shared/useDeckMemoHistory'
-import { type DeckMemoRun } from '@/features/cards/shared/deckMemoHistory'
+import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { isOverlayOpen } from '@/core/ui/overlayGuard'
 
 // PAO deck memo: memorise the deck in Person/Action/Object triples (the P of the
@@ -52,6 +52,7 @@ export function PaoDeckMemoDrill({ activeNumbers, byNumber, cardCount, historyKe
     historyKey, completed: phase === 'done', results, deckLength: deck.length,
     activeSuits: activeSuits ?? [], rankRange,
   })
+  const { schedule, cancel } = useDelayedAdvance()
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -66,14 +67,15 @@ export function PaoDeckMemoDrill({ activeNumbers, byNumber, cardCount, historyKe
     setAnswerState(correct ? 'correct' : 'wrong')
     setResults(prev => [...prev, correct])
     setInput('')
-    setTimeout(() => {
+    schedule(() => {
       const next = recallPos + 1
       if (next >= deck.length) setPhase('done')
       else { setRecallPos(next); setAnswerState('pending') }
     }, correct ? 1200 : 1900)
-  }, [answerState, phase, input, deck, recallPos])
+  }, [answerState, phase, input, deck, recallPos, schedule])
 
   const restart = useCallback((reshuffle: boolean) => {
+    cancel()
     if (reshuffle) setDeck(buildDeck(activeNumbers, cardCount))
     setPhase('memo')
     setMemoPos(0)
@@ -82,7 +84,7 @@ export function PaoDeckMemoDrill({ activeNumbers, byNumber, cardCount, historyKe
     setAnswerState('pending')
     setResults([])
     resetRun()
-  }, [activeNumbers, cardCount, resetRun])
+  }, [activeNumbers, cardCount, resetRun, cancel])
 
   // Memo phase keyboard: Space / → / Enter advances one triple
   useEffect(() => {
