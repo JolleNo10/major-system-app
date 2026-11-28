@@ -31,10 +31,9 @@ The diagram shows ownership; arrows mean "owns":
 
 ```mermaid
 flowchart TD
-    Owner["core/scoring/attemptStore.ts\nDB major-system · v4"] --> Attempts["attempts"]
+    Owner["core/scoring/attemptStore.ts\nDB major-system v4"] --> Attempts["attempts"]
     Owner --> Mnemonics["mnemonics"]
-    Owner --> LegacyPi["pi_stories · legacy"]
-    Learning["core/learning/attempts.ts"] --> Owner
+    Owner --> LegacyPi["pi_stories legacy"]
     SharedMnemonic["core/mnemonics/mnemonicStore.ts"] --> Owner
     PiLegacyAdapter["pi/shared/story/piStories.ts"] --> Owner
 ```
@@ -43,7 +42,7 @@ Significant object stores:
 
 | Store | Purpose and identity |
 | --- | --- |
-| `attempts` | Append-heavy answer evidence keyed by an auto ID and indexed by opaque string `key` and time. Records may include `evidenceKind` (`recall` or `recognition`), a recorded learner-local `localDate`, and opaque `attemptType` provenance; older records omit these fields and are legacy/unknown. Existing namespaces include `enc:NN`, `dec:NN`, `pi:<position>`, `piseg:<segment>`, and `pi:pair:<position>`; `core/learning` exposes the same store as opaque recall-item evidence. |
+| `attempts` | Append-heavy answer evidence keyed by an auto ID and indexed by opaque string `key` and time. New Memo attempts use the fixed 90-day retention window and 200-attempt per-key hard cap. Records may include `evidenceKind` (`recall` or `recognition`), recorded learner-local `localDate`, and opaque `attemptType` provenance; older records may omit these fields. Active identities include `enc:NN`, `dec:NN`, `pi:<position>`, and `piseg:<segment>`; historical `pi:pair:*` and geography namespaces are left untouched. Metadata and namespaces without active runtime consumers remain persisted and are not rewritten by this cleanup. |
 | `mnemonics` | Shared user-authored `{targetId, text, image, updatedAt, ...featureMetadata}` records keyed by feature-owned `targetId`. Pi uses the `pi:segment:<index>` namespace. |
 | `pi_stories` | Legacy Pi records keyed by zero-based `seg`. Retained for lazy read migration; new writes go to `mnemonics`. |
 
@@ -99,10 +98,10 @@ compatibility boundary before normal application composition.
 
 - Major System number keys are fixed-width `00`–`99`; attempt item keys use
   explicit namespaces.
-- Pi segment indices are zero-based while pair positions are one-based. Do not
-  exchange `pi:<position>`, `piseg:<segment>`, `pi:pair:<position>`, and
-  `pi:segment:<segment>` merely because they contain similar numbers; they
-  represent different contracts.
+- Pi segment indices are zero-based while pair positions are one-based. Active
+  attempt identities are `pi:<position>` and `piseg:<segment>`; historical
+  `pi:pair:<position>` records remain untouched. Mnemonic target IDs use the
+  separate `pi:segment:<index>` namespace.
 - Shared mnemonic target IDs are opaque to core. Feature adapters own namespace
   construction and import validation.
 
@@ -116,11 +115,11 @@ compatibility boundary before normal application composition.
   deletion removes both so deleted content cannot reappear.
 - Best-effort telemetry/attempt writes may swallow storage failures. Authored
   mnemonic writes propagate failures so editors can report quota problems.
-- The attempt store exposes a strict throwing append seam through
-  `core/learning` for durable operations. Strict `OrThrow` reads and writes
-  treat an unavailable IndexedDB backend as a persistence failure. Ordinary
-  interactive attempt writes and other best-effort APIs retain their non-fatal
-  fallback.
+- `attemptStore` exposes strict `addAttemptRawOrThrow` and
+  `getAllAttemptsOrThrow` APIs for durable operations. Strict `OrThrow` reads
+  and writes treat an unavailable IndexedDB backend as a persistence failure.
+  Ordinary interactive `addAttemptRaw` writes and best-effort reads retain
+  their non-fatal fallback.
 
 ## Historical geography data
 

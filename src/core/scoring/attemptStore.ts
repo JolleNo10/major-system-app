@@ -25,15 +25,6 @@ interface AttemptRecord extends Attempt {
   [metadata: string]: unknown
 }
 
-/** Persistence policy for append-heavy attempt history. */
-export interface AttemptWriteOptions {
-  pruneHistory?: boolean
-}
-
-export function shouldPruneAttemptHistory(options: AttemptWriteOptions = {}): boolean {
-  return options.pruneHistory !== false
-}
-
 export const hasIdb = typeof indexedDB !== 'undefined'
 
 export function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
@@ -115,29 +106,19 @@ async function migrateOnce(db: IDBDatabase): Promise<void> {
   }
 }
 
-// Append one attempt under a raw key and prune that key's history
-// (time window + hard cap). Callers may disable pruning when their learning
-// semantics require complete retained evidence.
-async function appendAttemptRawOrThrow(
-  key: string,
-  attempt: Attempt,
-  options: AttemptWriteOptions = {},
-): Promise<void> {
+// Append one attempt under a raw key and prune that key's history using the
+// fixed retention window and hard cap.
+export async function addAttemptRawOrThrow(key: string, attempt: Attempt): Promise<void> {
   if (!hasIdb) throw new Error('IndexedDB is unavailable')
   const db = await getDb()
   const tx = db.transaction(STORE, 'readwrite')
   const os = tx.objectStore(STORE)
   os.add({ key, ...attempt } as AttemptRecord)
 
-  if (!shouldPruneAttemptHistory(options)) {
-    await txDone(tx)
-    return
-  }
-
   const idx = os.index('by_key_at')
   const cutoff = attempt.at - HISTORY_RETENTION_DAYS * DAY_MS
 
-  // [key, []] is the standard prefix upper bound — [] sorts above any number,
+  // [key, []] is the standard prefix upper bound; [] sorts above any number,
   // so this matches every [key, at] entry regardless of the timestamp.
   const keyRange = IDBKeyRange.bound([key], [key, []])
 
@@ -163,57 +144,13 @@ async function appendAttemptRawOrThrow(
   await txDone(tx)
 }
 
-/** Append an attempt and propagate IndexedDB failures to a durable caller. */
-export async function addAttemptRawOrThrow(
-  key: string,
-  attempt: Attempt,
-  options: AttemptWriteOptions = {},
-): Promise<void> {
-  await appendAttemptRawOrThrow(key, attempt, options)
-}
-
 // Ordinary interactive attempt recording remains best-effort.
-export async function addAttemptRaw(
-  key: string,
-  attempt: Attempt,
-  options: AttemptWriteOptions = {},
-): Promise<void> {
+export async function addAttemptRaw(key: string, attempt: Attempt): Promise<void> {
   try {
-    await appendAttemptRawOrThrow(key, attempt, options)
+    await addAttemptRawOrThrow(key, attempt)
   } catch {
     /* non-critical */
   }
-}
-
-/**
- * Rewrite metadata on attempts for one raw key without changing record IDs,
- * ordering, or any metadata the callback does not replace.
- */
-export async function rewriteAttemptsForKey(
-  key: string,
-  rewrite: (
-    attempt: AttemptRecord,
-    index: number,
-    history: readonly AttemptRecord[],
-  ) => Partial<AttemptRecord> | void,
-): Promise<void> {
-  if (!hasIdb) return
-
-  const db = await getDb()
-  const tx = db.transaction(STORE, 'readwrite')
-  const os = tx.objectStore(STORE)
-  const idx = os.index('by_key_at')
-  const keyRange = IDBKeyRange.bound([key], [key, []])
-  const records = await reqToPromise(idx.getAll(keyRange)) as AttemptRecord[]
-  const history = records.map(({ id: _id, key: _key, ...attempt }) => attempt as AttemptRecord)
-
-  records.forEach((record, index) => {
-    const update = rewrite(history[index]!, index, history)
-    if (update === undefined) return
-    os.put({ ...record, ...update, id: record.id, key } as AttemptRecord)
-  })
-
-  await txDone(tx)
 }
 
 // Item-keyed convenience wrapper (direction + number → "enc:07").

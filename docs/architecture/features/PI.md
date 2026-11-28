@@ -75,7 +75,7 @@ Major System word provider through `@/features/major-system`.
 - Shared Pi answer mechanics belong in `PiNumberQuiz`; recording policy,
   eligibility, batching, and workflow completion belong in callers.
 - Pi-only code belongs in `shared/` only when more than one Pi workflow needs
-  it or it is part of the Pi public boundary. Generic learning, mnemonic,
+  it or it is part of the Pi public boundary. Generic mnemonic,
   scoring, storage, or UI behavior must pass the [CORE.md](../CORE.md) placement
   test.
 - Pair/segment conversion belongs in `piSegments.ts` and established constants;
@@ -87,8 +87,6 @@ Major System word provider through `@/features/major-system`.
 
 - `@/features/major-system` supplies `useWords()`.
 - `core/scoring` supplies attempts, SM-2, timing, and quiz helpers.
-- `core/learning` supplies domain-neutral scope/item types used by
-  `piLearning.ts`; Pi constructs their IDs.
 - `core/mnemonics` supplies shared authored-content storage and image/backup
   mechanics; Pi interprets `pi:segment:*` targets.
 - app settings supply maximum digits, answer batch size, and maintenance batch
@@ -96,10 +94,10 @@ Major System word provider through `@/features/major-system`.
 
 ## Persistence
 
-- Attempt namespaces have distinct meanings: `pi:<one-based position>` is
-  per-pair performance and `piseg:<zero-based segment>` is a fully-covered
-  segment try. `pi:pair:<position>` is the newer generic learning adapter ID and
-  must not silently replace an established attempt namespace.
+- Active attempt identities have distinct meanings: `pi:<one-based position>`
+  records per-pair performance and `piseg:<zero-based segment>` records a
+  fully-covered segment try. Historical `pi:pair:<position>` records may remain
+  in user storage but are not active runtime identities and are not rewritten.
 - `major-pi-sessions` stores capped Full/Practice run summaries. Anchor runs and
   Maintain runs do not create Pi sessions.
 - `major-pi-memoed-segs` and `major-pi-recited-segs` are independent sticky
@@ -115,7 +113,7 @@ Load [PERSISTENCE.md](../PERSISTENCE.md) before modifying any of these.
 ## Public boundary
 
 Outside code imports from `@/features/pi`. The app consumes `PiDrill`, Pi digits,
-and selected statistics/scope helpers. Internal workflow stores, story
+and selected statistics. Internal workflow stores, story
 implementations, segment components, and scheduling helpers remain private
 unless a concrete external consumer requires them.
 
@@ -149,7 +147,6 @@ unless a concrete external consumer requires them.
 - `src/features/pi/shared/PiNumberQuiz.tsx`
 - `src/features/pi/shared/piSegments.ts`
 - `src/features/pi/shared/piStats.ts`
-- `src/features/pi/shared/piLearning.ts`
 - `src/features/pi/shared/story/piStories.ts`
 - `src/features/pi/recite/PiReciteFull.tsx`
 - `src/features/pi/recite/PiReciteAnchors.tsx`
