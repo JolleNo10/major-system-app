@@ -74,24 +74,31 @@ data-model marker in localStorage, `major-data-model-version`. Missing or
 invalid legacy state is version `0`. The current model is version `1`. This
 marker is separate from user preferences in `major-settings` and from the
 IndexedDB schema version (`DB_VERSION = 4`) owned by
-`src/core/scoring/attemptStore.ts`. Low-level IndexedDB schema upgrades and
-storage bootstrap have their own persistence lifecycle.
+`src/core/scoring/attemptStore.ts`. `src/app/App.tsx` starts ordinary attempt
+persistence bootstrap after the compatibility gate allows it to mount.
+Logical migrations that need persistence for a conversion may call the
+relevant persistence APIs explicitly. The shared connection and low-level
+schema upgrades stay with the database owner.
 
 The registered `0 -> 1` step is now a no-op. The original World Countries
 attempt-provenance converter applied only to that feature and was retired
 when geography moved to a separate application. Keeping the transition lets
 version `0` users advance and keeps version `1` users on a compatible model.
 
-The app gate runs registered steps in order before normal providers
-mount. It advances the marker only after each corresponding logical migration
-succeeds, including a strict successful marker write. A failure leaves the
-last successfully persisted version in place, so retry resumes at that step;
-converters must be idempotent/resumable within an individual step. A stored
-version newer than the running application's current version is never
-downgraded, and normal application code remains gated until a compatible app is
-used. Independent feature migration-version keys were rejected because
-application data can span multiple features and storage systems, requiring one
-compatibility boundary before normal application composition.
+The application-wide gate automatically runs pending registered steps in
+order. Each step requires a successful conversion and a strict marker write
+before another step can start or normal providers and feature composition can
+mount. Failures block startup and require an explicit retry. Retry reads the
+marker again and resumes from the last successfully persisted version, so each
+converter must be safe to rerun after an incomplete step. A newer saved model
+blocks startup and is never downgraded.
+
+Manual confirmation was removed because this required startup operation offers
+no meaningful user choice. Application-wide logical versioning remains in
+place for future cross-feature conversions and downgrade protection.
+Independent feature migration-version keys were rejected because data spans
+multiple features and storage systems and needs one compatibility boundary
+before normal application composition.
 
 ## Stable identities
 

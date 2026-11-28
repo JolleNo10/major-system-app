@@ -221,3 +221,11 @@ needs conversion.
   Integer validation allowed values outside JavaScript's safe integer range.
 - **Prevention:** Test one-store read failures alongside strict backup failure.
   Validate numeric identities before merging records or writing imports.
+
+# Migration test assertion compatibility
+
+- **What happened:** A migration test failed because it used an assertion
+  matcher unavailable in the installed Vitest version.
+- **Root cause:** The test assumed the matcher was available in Vitest 2.
+- **Prevention:** Assert the recorded mock arguments when verifying both
+  argument values and an exact call count.

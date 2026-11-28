@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isOverlayOpen } from '@/core/ui/overlayGuard'
-import { DataMigrationGate } from './DataMigrationGate'
+import { DataMigrationGate, type DataMigrationGateProps } from './DataMigrationGate'
 import type { AppDataMigration } from './migrationRunner'
 
 let root: Root | null = null
-let mount: HTMLDivElement
 
 afterEach(() => {
   act(() => root?.unmount())
@@ -16,146 +15,233 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+function migration(fromVersion: number, migrate: () => Promise<void>): AppDataMigration {
+  return { fromVersion, toVersion: fromVersion + 1, migrate }
+}
+
 function renderGate(
-  storedVersion: { value: number },
-  migrate: () => Promise<void>,
-  writeVersion: (version: number) => void | Promise<void> = version => { storedVersion.value = version },
+  stored: { value: number },
+  migrations: readonly AppDataMigration[],
+  overrides: Pick<DataMigrationGateProps, 'readVersion' | 'writeVersion'> = {},
 ): HTMLDivElement {
-  mount = document.createElement('div')
+  const mount = document.createElement('div')
   document.body.append(mount)
-  const migrations: AppDataMigration[] = [{
-    fromVersion: 0,
-    toVersion: 1,
-    title: 'Test update',
-    migrate,
-  }]
   act(() => {
     root = createRoot(mount)
-    root.render(createElement(DataMigrationGate, {
-      migrations,
-      readVersion: () => storedVersion.value,
-      writeVersion,
-      children: createElement('div', { 'data-testid': 'application-child' }, 'Application mounted'),
-    }))
+    root.render(
+      <StrictMode>
+        <DataMigrationGate
+          migrations={migrations}
+          readVersion={() => stored.value}
+          writeVersion={version => { stored.value = version }}
+          {...overrides}
+        >
+          <div data-testid="application-child">Application mounted</div>
+        </DataMigrationGate>
+      </StrictMode>,
+    )
   })
   return mount
 }
 
-async function flushUpdate(button: HTMLButtonElement): Promise<void> {
-  await act(async () => {
-    button.click()
-    await new Promise(resolve => setTimeout(resolve, 0))
+function deferred() {
+  let resolve!: () => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<void>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
   })
+  return { promise, resolve, reject }
+}
+
+function application(view: HTMLElement) {
+  return view.querySelector('[data-testid="application-child"]')
+}
+
+function retryButton(view: HTMLElement) {
+  const buttons = view.querySelectorAll('button')
+  expect(buttons).toHaveLength(1)
+  expect(buttons[0].textContent?.trim()).toBe('Retry')
+  return buttons[0]
+}
+
+function pressKey(target: HTMLElement, key: string) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+  target.dispatchEvent(event)
+  return event
 }
 
 describe('DataMigrationGate', () => {
   it('mounts children immediately when the stored model is current', () => {
     const stored = { value: 1 }
     const migrate = vi.fn(async () => undefined)
-    const view = renderGate(stored, migrate)
+    const writeVersion = vi.fn()
+    const view = renderGate(stored, [migration(0, migrate)], { writeVersion })
 
-    expect(view.querySelector('[data-testid="application-child"]')).not.toBeNull()
+    expect(application(view)).not.toBeNull()
     expect(view.querySelector('[role="dialog"]')).toBeNull()
     expect(migrate).not.toHaveBeenCalled()
+    expect(writeVersion).not.toHaveBeenCalled()
   })
 
-  it('waits for explicit confirmation, prevents duplicate runs, then mounts children', async () => {
+  it('automatically advances older data once under StrictMode and waits for the marker write', async () => {
     const stored = { value: 0 }
-    let resolveMigration!: () => void
-    const migrate = vi.fn(() => new Promise<void>(resolve => { resolveMigration = resolve }))
-    const view = renderGate(stored, migrate)
-
-    expect(view.querySelector('[data-testid="application-child"]')).toBeNull()
-    expect(view.querySelector('[role="dialog"]')?.textContent).toContain('Data update required')
-    expect(migrate).not.toHaveBeenCalled()
-
-    const update = [...view.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Update data')!
-    act(() => {
-      update.click()
-      update.click()
+    const conversion = deferred()
+    const markerWrite = deferred()
+    const migrate = vi.fn(() => conversion.promise)
+    const writeVersion = vi.fn(async (version: number) => {
+      await markerWrite.promise
+      stored.value = version
     })
+    const view = renderGate(stored, [migration(0, migrate)], { writeVersion })
 
     expect(migrate).toHaveBeenCalledTimes(1)
+    expect(application(view)).toBeNull()
     expect(view.querySelector('[role="status"]')?.textContent).toContain('Updating')
-    expect(update.disabled).toBe(true)
-    await act(async () => { resolveMigration(); await Promise.resolve() })
+    expect(view.querySelector('button')).toBeNull()
+    expect(writeVersion).not.toHaveBeenCalled()
+
+    await act(async () => { conversion.resolve() })
+
+    expect(writeVersion.mock.calls).toEqual([[1]])
+    expect(application(view)).toBeNull()
+    expect(view.querySelector('[role="status"]')).not.toBeNull()
+
+    await act(async () => { markerWrite.resolve() })
 
     expect(stored.value).toBe(1)
-    expect(view.querySelector('[data-testid="application-child"]')).not.toBeNull()
+    expect(migrate).toHaveBeenCalledTimes(1)
+    expect(application(view)).not.toBeNull()
     expect(view.querySelector('[role="dialog"]')).toBeNull()
   })
 
-  it('keeps children gated after failure and retries from the unchanged marker', async () => {
+  it('keeps children gated after a migration failure and only resumes from the committed marker on retry', async () => {
     const stored = { value: 0 }
-    const migrate = vi.fn()
+    const first = vi.fn(async () => undefined)
+    const second = vi.fn()
       .mockRejectedValueOnce(new Error('converter failed'))
       .mockResolvedValue(undefined)
-    const view = renderGate(stored, migrate)
+    const view = renderGate(stored, [migration(0, first), migration(1, second)])
 
-    await flushUpdate([...view.querySelectorAll('button')][0]!)
-    expect(stored.value).toBe(0)
-    expect(view.querySelector('[data-testid="application-child"]')).toBeNull()
-    expect(view.querySelector('[role="alert"]')?.textContent).toContain('converter failed')
-    expect([...view.querySelectorAll('button')].some(button => button.textContent?.trim() === 'Retry')).toBe(true)
-
-    await flushUpdate([...view.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Retry')!)
+    await act(async () => {})
     expect(stored.value).toBe(1)
-    expect(migrate).toHaveBeenCalledTimes(2)
-    expect(view.querySelector('[data-testid="application-child"]')).not.toBeNull()
+    expect(application(view)).toBeNull()
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain('converter failed')
+    expect(second).toHaveBeenCalledTimes(1)
+
+    const retry = retryButton(view)
+    await act(async () => {
+      retry.click()
+      retry.click()
+    })
+
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(2)
+    expect(stored.value).toBe(2)
+    expect(application(view)).not.toBeNull()
   })
 
-  it('does not mount children or reset newer data', () => {
+  it('keeps the step incomplete when the marker write fails', async () => {
+    const stored = { value: 0 }
+    const migrate = vi.fn(async () => undefined)
+    const writeVersion = vi.fn((version: number) => { stored.value = version })
+      .mockRejectedValueOnce(new Error('marker quota failure'))
+    const view = renderGate(stored, [migration(0, migrate)], { writeVersion })
+
+    await act(async () => {})
+    expect(migrate).toHaveBeenCalledTimes(1)
+    expect(writeVersion).toHaveBeenCalledTimes(1)
+    expect(stored.value).toBe(0)
+    expect(application(view)).toBeNull()
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain('marker quota failure')
+
+    await act(async () => { retryButton(view).click() })
+
+    expect(migrate).toHaveBeenCalledTimes(2)
+    expect(stored.value).toBe(1)
+    expect(application(view)).not.toBeNull()
+  })
+
+  it.each([1, 4])('handles a marker that has changed to version %i before retry', async version => {
+    const stored = { value: 0 }
+    const migrate = vi.fn().mockRejectedValue(new Error('converter failed'))
+    const writeVersion = vi.fn()
+    const view = renderGate(stored, [migration(0, migrate)], { writeVersion })
+
+    await act(async () => {})
+    stored.value = version
+    await act(async () => { retryButton(view).click() })
+
+    expect(migrate).toHaveBeenCalledTimes(1)
+    expect(writeVersion).not.toHaveBeenCalled()
+    expect(view.querySelector('button')).toBeNull()
+    if (version === 1) {
+      expect(application(view)).not.toBeNull()
+      expect(view.querySelector('[role="dialog"]')).toBeNull()
+    } else {
+      expect(application(view)).toBeNull()
+      expect(view.querySelector('[role="alert"]')?.textContent).toContain('newer version')
+    }
+  })
+
+  it('does not mount children or mutate data from a newer version', () => {
     const stored = { value: 4 }
     const migrate = vi.fn(async () => undefined)
-    const view = renderGate(stored, migrate)
+    const writeVersion = vi.fn()
+    const view = renderGate(stored, [migration(0, migrate)], { writeVersion })
+    const dialog = view.querySelector<HTMLElement>('[role="dialog"]')!
 
-    expect(view.querySelector('[data-testid="application-child"]')).toBeNull()
+    expect(application(view)).toBeNull()
     expect(view.querySelector('[role="alert"]')?.textContent).toContain('newer version')
     expect(view.querySelector('button')).toBeNull()
     expect(migrate).not.toHaveBeenCalled()
-    expect(stored.value).toBe(4)
+    expect(writeVersion).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(dialog)
+    pressKey(dialog, 'Escape')
+    expect(dialog.isConnected).toBe(true)
   })
 
-  it('treats a failed version-marker write as incomplete and retries the step', async () => {
+  it('offers retry when the initial marker read fails', async () => {
     const stored = { value: 0 }
-    let failWrite = true
+    let blockRead = true
+    const readVersion = () => {
+      if (blockRead) throw new Error('storage unavailable')
+      return stored.value
+    }
     const migrate = vi.fn(async () => undefined)
-    const writeVersion = vi.fn((version: number) => {
-      if (failWrite) throw new Error('marker quota failure')
-      stored.value = version
-    })
-    const view = renderGate(stored, migrate, writeVersion)
+    const view = renderGate(stored, [migration(0, migrate)], { readVersion })
 
-    await flushUpdate([...view.querySelectorAll('button')][0]!)
+    expect(application(view)).toBeNull()
+    expect(migrate).not.toHaveBeenCalled()
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain('storage unavailable')
+
+    blockRead = false
+    await act(async () => { retryButton(view).click() })
+
     expect(migrate).toHaveBeenCalledTimes(1)
-    expect(stored.value).toBe(0)
-    expect(view.querySelector('[data-testid="application-child"]')).toBeNull()
-    expect(view.querySelector('[role="alert"]')?.textContent).toContain('marker quota failure')
-
-    failWrite = false
-    await flushUpdate([...view.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Retry')!)
-    expect(migrate).toHaveBeenCalledTimes(2)
     expect(stored.value).toBe(1)
-    expect(view.querySelector('[data-testid="application-child"]')).not.toBeNull()
+    expect(application(view)).not.toBeNull()
   })
 
-  it('cannot be dismissed and keeps focus trapping and overlay registration', () => {
-    const stored = { value: 0 }
-    const view = renderGate(stored, vi.fn(async () => undefined))
+  it('traps keyboard focus and blocks dismissal during advancement and after failure', async () => {
+    const conversion = deferred()
+    const view = renderGate({ value: 0 }, [migration(0, () => conversion.promise)])
     const dialog = view.querySelector<HTMLElement>('[role="dialog"]')!
-    const update = view.querySelector<HTMLButtonElement>('button')!
 
     expect(isOverlayOpen()).toBe(true)
-    expect(view.querySelector('[aria-label="Close"]')).toBeNull()
-    expect(document.activeElement).toBe(update)
+    expect(document.activeElement).toBe(dialog)
+    pressKey(dialog, 'Escape')
+    expect(dialog.isConnected).toBe(true)
+    expect(pressKey(dialog, 'Tab').defaultPrevented).toBe(true)
 
-    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    expect(view.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(document.activeElement).toBe(update)
+    await act(async () => { conversion.reject(new Error('converter failed')) })
 
-    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
-    update.dispatchEvent(tab)
-    expect(tab.defaultPrevented).toBe(true)
-    expect(document.activeElement).toBe(update)
+    const retry = retryButton(view)
+    expect(isOverlayOpen()).toBe(true)
+    expect(document.activeElement).toBe(retry)
+    pressKey(retry, 'Escape')
+    expect(retry.isConnected).toBe(true)
+    expect(pressKey(retry, 'Tab').defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(retry)
   })
 })

@@ -5,7 +5,6 @@ function migration(fromVersion: number, migrate: () => Promise<void>): AppDataMi
   return {
     fromVersion,
     toVersion: fromVersion + 1,
-    title: `Update ${fromVersion}`,
     migrate,
   }
 }
@@ -19,6 +18,33 @@ describe('app data-migration runner', () => {
       migration(2, async () => undefined),
     ])).toThrow('contiguous chain')
   })
+
+  it.each([
+    { fromVersion: -1, toVersion: 0 },
+    { fromVersion: 0, toVersion: 0 },
+    { fromVersion: 0, toVersion: -1 },
+    { fromVersion: 0, toVersion: 2 },
+    { fromVersion: 0.5, toVersion: 1 },
+    { fromVersion: 0, toVersion: Number.MAX_SAFE_INTEGER + 1 },
+  ])('rejects invalid migration endpoints ($fromVersion -> $toVersion)', versions => {
+    expect(() => getCurrentDataModelVersion([{ ...versions, migrate: async () => undefined }])).toThrow()
+  })
+
+  it('rejects a migration without a callable converter', () => {
+    const incomplete = { fromVersion: 0, toVersion: 1 } as AppDataMigration
+    expect(() => getCurrentDataModelVersion([incomplete])).toThrow('is incomplete')
+  })
+
+  it.each([-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+    'rejects invalid saved model version %s without mutations',
+    async version => {
+      const migrate = vi.fn(async () => undefined)
+      const persist = vi.fn()
+      await expect(runDataMigrations(version, [migration(0, migrate)], persist)).rejects.toThrow('version is invalid')
+      expect(migrate).not.toHaveBeenCalled()
+      expect(persist).not.toHaveBeenCalled()
+    },
+  )
 
   it('commits every successful step and resumes at the first incomplete step', async () => {
     let persistedVersion = 0

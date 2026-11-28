@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
+import { initAttempts } from '@/core/scoring/attemptStore'
 import type { Mode } from '@/core/types'
 import { MODES, HOME_TITLE } from '@/app/modes'
 import { useAnswerMode } from '@/core/ui/useAnswerMode'
@@ -21,6 +22,11 @@ export default function App() {
   const { mode: answerMode, toggle: toggleAnswerMode } = useAnswerMode()
   const { settings } = useSettings()
   const pwa = usePwaUpdate(settings.offlineMode)
+
+  // App mounts only after logical data compatibility has been established.
+  useEffect(() => {
+    initAttempts()
+  }, [])
 
   const goHome = useCallback(() => setMode('home'), [])
   const closeRef = useCallback(() => setShowReference(false), [])

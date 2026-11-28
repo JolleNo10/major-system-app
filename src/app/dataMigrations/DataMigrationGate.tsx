@@ -1,13 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Overlay } from '@/app/layout/Overlay'
 import { readDataModelVersion, writeDataModelVersion } from './dataModelVersion'
 import { APP_DATA_MIGRATIONS } from './migrationRegistry'
 import { getCurrentDataModelVersion, runDataMigrations, type AppDataMigration } from './migrationRunner'
 
 type GateState =
-  | { status: 'current' }
-  | { status: 'pending' | 'running' | 'newer'; version: number }
-  | { status: 'error'; version: number | null; message: string }
+  | { status: 'current' | 'checking' | 'newer' }
+  | { status: 'error'; message: string }
 
 export interface DataMigrationGateProps {
   children: ReactNode
@@ -20,9 +19,9 @@ export interface DataMigrationGateProps {
 const ignoreClose = () => undefined
 
 function stateForVersion(version: number, currentVersion: number): GateState {
-  if (version > currentVersion) return { status: 'newer', version }
+  if (version > currentVersion) return { status: 'newer' }
   if (version === currentVersion) return { status: 'current' }
-  return { status: 'pending', version }
+  return { status: 'checking' }
 }
 
 function describeError(error: unknown): string {
@@ -41,70 +40,73 @@ export function DataMigrationGate({
     try {
       return stateForVersion(readVersion(), currentVersion)
     } catch (error) {
-      return { status: 'error', version: null, message: describeError(error) }
+      return { status: 'error', message: describeError(error) }
     }
   })
-  const running = useRef(false)
+  const attemptStarted = useRef(false)
 
-  const startUpdate = async () => {
-    if (running.current || state.status === 'running' || state.status === 'newer') return
-    running.current = true
-    setState({ status: 'running', version: state.status === 'current' ? currentVersion : state.version ?? 0 })
-    try {
-      const storedVersion = readVersion()
-      const currentState = stateForVersion(storedVersion, currentVersion)
-      if (currentState.status === 'current' || currentState.status === 'newer') {
-        setState(currentState)
-        return
+  useEffect(() => {
+    if (state.status !== 'checking' || attemptStarted.current) return
+    // Keep the guard set through StrictMode effect replay and until an explicit retry.
+    attemptStarted.current = true
+
+    async function advanceCompatibility() {
+      try {
+        const storedVersion = readVersion()
+        const nextState = stateForVersion(storedVersion, currentVersion)
+        if (nextState.status === 'checking') {
+          await runDataMigrations(storedVersion, migrations, writeVersion)
+          setState({ status: 'current' })
+        } else {
+          setState(nextState)
+        }
+      } catch (error) {
+        setState({ status: 'error', message: describeError(error) })
       }
-      await runDataMigrations(storedVersion, migrations, writeVersion)
-      setState({ status: 'current' })
-    } catch (error) {
-      setState({ status: 'error', version: null, message: describeError(error) })
-    } finally {
-      running.current = false
     }
+
+    void advanceCompatibility()
+  }, [state.status, currentVersion, migrations, readVersion, writeVersion])
+
+  function retry() {
+    attemptStarted.current = false
+    setState({ status: 'checking' })
   }
 
   if (state.status === 'current') return <>{children}</>
 
   const newerData = state.status === 'newer'
-  const isRunning = state.status === 'running'
-  const hasError = state.status === 'error'
 
+  // Give each dialog state the overlay's initial focus handling.
   return (
     <Overlay
+      key={state.status}
       onClose={ignoreClose}
       dismissible={false}
       ariaLabel="Data compatibility"
-      header={<h1 className="text-lg font-semibold text-zinc-100">{newerData ? 'Update Memo to continue' : 'Data update required'}</h1>}
+      header={<h1 className="text-lg font-semibold text-zinc-100">{newerData ? 'Update Memo to continue' : 'Data compatibility'}</h1>}
       maxWidth="max-w-xl"
     >
       <div className="space-y-5">
-        {newerData ? (
+        {state.status === 'checking' && (
+          <p role="status" className="text-sm text-cyan-200">Updating your saved learning data...</p>
+        )}
+        {newerData && (
           <p role="alert" className="text-sm leading-6 text-zinc-300">
             Your saved learning data belongs to a newer version of Memo. Update Memo to a newer version before continuing. Your saved data has not been changed.
           </p>
-        ) : (
+        )}
+        {state.status === 'error' && (
           <>
-            <p className="text-sm leading-6 text-zinc-300">
-              This version of Memo needs to update your saved learning data before you continue. Your existing learning history will be kept.
+            <p role="alert" className="text-sm leading-6 text-red-300">
+              The data update could not be completed: {state.message}
             </p>
-            {hasError && (
-              <p role="alert" className="text-sm leading-6 text-red-300">
-                The data update could not be completed: {state.message}
-              </p>
-            )}
-            {isRunning && (
-              <p role="status" className="text-sm text-cyan-200">Updating your saved learning data...</p>
-            )}
             <button
               type="button"
-              onClick={() => void startUpdate()}
-              disabled={isRunning}
-              className="rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-cyan-500 disabled:cursor-wait disabled:opacity-60"
+              onClick={retry}
+              className="rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-cyan-500"
             >
-              {isRunning ? 'Updating...' : hasError ? 'Retry' : 'Update data'}
+              Retry
             </button>
           </>
         )}

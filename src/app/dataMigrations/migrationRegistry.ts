@@ -4,7 +4,6 @@ export const APP_DATA_MIGRATIONS = [
   {
     fromVersion: 0,
     toVersion: 1,
-    title: 'Finalize data compatibility',
     // The original converter only updated the removed World Countries feature.
     // Keep this retired step to preserve the monotonic app data-model version.
     migrate: () => Promise.resolve(),
