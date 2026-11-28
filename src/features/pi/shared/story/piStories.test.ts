@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDb, reqToPromise, txDone } from '@/core/scoring/attemptStore'
+import { getDb, reqToPromise, txDone } from '@/core/indexedDb'
 import {
   deleteStory, exportStories, getStory, getStorySegs, importStories, putStory,
 } from './piStories'

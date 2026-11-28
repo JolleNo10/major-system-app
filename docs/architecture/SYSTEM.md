@@ -34,8 +34,10 @@ from `src/app/modes.tsx`.
 
 - `src/app/` owns composition, global settings, page layout, overlays, and the
   mode registry.
-- `src/core/` owns shared scoring and attempt evidence, storage helpers,
-  card primitives, CSV support, and reusable UI.
+- `src/core/` owns neutral IndexedDB infrastructure, shared scoring and
+  attempt evidence, localStorage helpers, card primitives, CSV support, and
+  reusable UI. `src/core/indexedDb.ts` owns the shared database connection
+  and schema version.
 - `src/features/` owns product-domain data, rules, workflows, and feature-local
   persistence adapters.
 
@@ -158,6 +160,7 @@ boundary should load only the documents for the affected features.
 - `src/app/main.tsx`
 - `src/app/App.tsx`
 - `src/app/modes.tsx`
+- `src/core/indexedDb.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/features/*/index.ts`
 

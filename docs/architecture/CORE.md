@@ -26,13 +26,20 @@ into `core/`.
 
 ## Ownership
 
-- `scoring/` owns the shared Major/Pi scoring and attempt-evidence
-  infrastructure: per-item SM-2 state, attempt logging, timing adjustment,
-  round scheduling, statistics, related hooks, and fixed attempt-history
-  retention. `attemptStore` exposes strict `addAttemptRawOrThrow` and
-  `getAllAttemptsOrThrow` APIs for durable operations, plus best-effort
-  `addAttemptRaw`, `getAttempts*`, and `getAllAttempts` APIs for interactive
-  consumers. New writes use the fixed 90-day window and 200-attempt per-key cap.
+- `indexedDb.ts` owns the shared IndexedDB connection, schema upgrades, and
+  request and transaction helpers. Its public surface is `hasIdb`, `getDb()`,
+  `reqToPromise()`, and `txDone()`. It has no imports from scoring, app, or
+  feature modules.
+- `scoring/` owns shared Major/Pi scoring and attempt evidence, including
+  per-item SM-2 state, timing adjustment, round scheduling, statistics, and
+  related hooks. `attemptStore.ts` owns attempt persistence and retention. It
+  exposes strict `addAttemptRawOrThrow` and `getAllAttemptsOrThrow` APIs for
+  durable operations, plus best-effort `addAttemptRaw`, `getAttempts*`, and
+  `getAllAttempts` APIs for interactive consumers. New writes use the fixed
+  90-day window and 200-attempt per-key cap.
+- `attemptStore.ts` also owns conversion of historical attempts embedded in
+  localStorage. Attempt reads and writes share a cached readiness promise that
+  waits for this conversion attempt after the database opens.
 - `storage.ts` provides guarded localStorage reads/writes; it does not assign
   ownership of keys or schemas.
 - `ui/` owns reusable answer controls and primitives. It must remain free of
@@ -67,12 +74,15 @@ Unless stated otherwise, arrows mean dependency:
 flowchart TD
     Feature["Feature semantics and adapters"] --> Scoring["core/scoring"]
     Feature --> UI["core/ui"]
-    Scoring --> AttemptStore
+    Scoring --> AttemptStore["core/scoring/attemptStore.ts"]
     Scoring --> Storage["core/storage"]
+    AttemptStore --> IndexedDb["core/indexedDb.ts"]
+    PiStories["Pi story persistence"] --> IndexedDb
 ```
 
-`attemptStore.ts` owns the IndexedDB connection and schema version. Features
-using the database reuse that connection and its transaction helpers.
+Scoring and Pi story persistence each use the neutral IndexedDB infrastructure
+directly. See [PERSISTENCE.md](PERSISTENCE.md) for the database schema and
+attempt readiness contract.
 
 ## Invariants
 
@@ -85,6 +95,7 @@ using the database reuse that connection and its transaction helpers.
 
 ## Source anchors
 
+- `src/core/indexedDb.ts`
 - `src/core/scoring/roundScheduler.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/core/createWordStore.tsx`

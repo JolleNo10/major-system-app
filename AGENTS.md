@@ -32,7 +32,7 @@ prevention.
   surfaces small.
 - Feature persistence must not modify unrelated feature state. The
   `major-system` IndexedDB connection and version have one owner:
-  `src/core/scoring/attemptStore.ts`.
+  `src/core/indexedDb.ts`.
 - Stable domain IDs are feature-owned; never infer them from labels, array
   positions, or asset IDs.
 - Pi owns its story target namespace. Story persistence must only modify

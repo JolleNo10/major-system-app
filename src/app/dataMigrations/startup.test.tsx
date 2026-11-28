@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getDb } from '@/core/scoring/attemptStore'
+import { getAllAttemptsOrThrow } from '@/core/scoring/attemptStore'
 import { DATA_MODEL_VERSION_STORAGE_KEY, readDataModelVersion } from './dataModelVersion'
 
 vi.mock('react-dom/client', async importOriginal => {
@@ -49,5 +49,5 @@ it('starts ordinary attempt persistence only after the initial marker write succ
   expect(readDataModelVersion()).toBe(1)
   expect(container.querySelector('main')).not.toBeNull()
   expect(openDb).toHaveBeenCalledTimes(1)
-  await getDb()
+  await getAllAttemptsOrThrow()
 })

@@ -1,3 +1,4 @@
+import { getDb, hasIdb, reqToPromise, txDone } from '@/core/indexedDb'
 import type { Direction } from '@/core/types'
 import {
   type Attempt, itemKey, STORAGE_KEY,
@@ -10,12 +11,6 @@ import {
 //
 // Record: { id (auto), key: "enc:42", at, ok, ms, ...opaque metadata }
 
-const DB_NAME = 'major-system'
-// v3: same schema as v2 (attempts + pi_stories). Bumped to backfill pi_stories
-// for databases that reached v2 before that store's creation landed.
-// v4: adds the domain-neutral mnemonics store. Every upgrade is guarded with
-// objectStoreNames.contains() so upgrades remain idempotent.
-const DB_VERSION = 4
 const STORE = 'attempts'
 const MIGRATED_KEY = 'major-attempts-migrated'
 
@@ -25,58 +20,16 @@ interface AttemptRecord extends Attempt {
   [metadata: string]: unknown
 }
 
-export const hasIdb = typeof indexedDB !== 'undefined'
+let attemptDbPromise: Promise<IDBDatabase> | null = null
 
-export function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-}
-
-export function txDone(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-    tx.onabort = () => reject(tx.error)
-  })
-}
-
-let dbPromise: Promise<IDBDatabase> | null = null
-
-// Single owner of the `major-system` IndexedDB connection. `piStories.ts` reuses
-// this connection rather than opening its own — a second open at a different
-// version would block the upgrade (`onblocked` hang).
-export function getDb(): Promise<IDBDatabase> {
-  if (!dbPromise) {
-    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION)
-      req.onupgradeneeded = () => {
-        const db = req.result
-        if (!db.objectStoreNames.contains(STORE)) {
-          const os = db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true })
-          os.createIndex('by_key', 'key')
-          os.createIndex('by_at', 'at')
-          os.createIndex('by_key_at', ['key', 'at'])
-        }
-        // Per-segment Pi stories (freeform text + one image), added in v2 and
-        // backfilled in v3 for DBs that reached v2 without it. Keyed by
-        // 0-indexed segment; access is always by primary key, so no index.
-        if (!db.objectStoreNames.contains('pi_stories')) {
-          db.createObjectStore('pi_stories', { keyPath: 'seg' })
-        }
-        if (!db.objectStoreNames.contains('mnemonics')) {
-          db.createObjectStore('mnemonics', { keyPath: 'targetId' })
-        }
-      }
-      req.onsuccess = () => resolve(req.result)
-      req.onerror = () => reject(req.error)
-    }).then(async db => {
+function getAttemptDb(): Promise<IDBDatabase> {
+  if (!attemptDbPromise) {
+    attemptDbPromise = getDb().then(async db => {
       await migrateOnce(db)
       return db
     })
   }
-  return dbPromise
+  return attemptDbPromise
 }
 
 // Move any attempts nested in the old localStorage blob into IndexedDB (once),
@@ -110,7 +63,7 @@ async function migrateOnce(db: IDBDatabase): Promise<void> {
 // fixed retention window and hard cap.
 export async function addAttemptRawOrThrow(key: string, attempt: Attempt): Promise<void> {
   if (!hasIdb) throw new Error('IndexedDB is unavailable')
-  const db = await getDb()
+  const db = await getAttemptDb()
   const tx = db.transaction(STORE, 'readwrite')
   const os = tx.objectStore(STORE)
   os.add({ key, ...attempt } as AttemptRecord)
@@ -161,7 +114,7 @@ export function addAttempt(dir: Direction, num: string, attempt: Attempt): Promi
 export async function getAttemptsForKey(key: string): Promise<Attempt[]> {
   if (!hasIdb) return []
   try {
-    const db = await getDb()
+    const db = await getAttemptDb()
     const idx = db.transaction(STORE, 'readonly').objectStore(STORE).index('by_key_at')
     const range = IDBKeyRange.bound([key], [key, []])
     const recs = await reqToPromise(idx.getAll(range))
@@ -177,7 +130,7 @@ export function getAttempts(dir: Direction, num: string): Promise<Attempt[]> {
 
 export async function getAllAttemptsOrThrow(): Promise<Array<{ key: string } & Attempt>> {
   if (!hasIdb) throw new Error('IndexedDB is unavailable')
-  const db = await getDb()
+  const db = await getAttemptDb()
   const os = db.transaction(STORE, 'readonly').objectStore(STORE)
   const recs = await reqToPromise(os.getAll())
   return recs.map(({ id: _id, ...attempt }) => attempt)
@@ -193,5 +146,9 @@ export async function getAllAttempts(): Promise<Array<{ key: string } & Attempt>
 
 // Eagerly open + migrate at startup (fire-and-forget).
 export function initAttempts(): void {
-  if (hasIdb) void getDb()
+  if (hasIdb) {
+    void getAttemptDb().catch(() => {
+      /* startup attempt initialization is best-effort */
+    })
+  }
 }

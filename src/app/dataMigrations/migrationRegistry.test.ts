@@ -2,7 +2,8 @@
 
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { addAttemptRawOrThrow, getAllAttemptsOrThrow, getDb, reqToPromise, txDone } from '@/core/scoring/attemptStore'
+import { getDb, reqToPromise, txDone } from '@/core/indexedDb'
+import { addAttemptRawOrThrow, getAllAttemptsOrThrow } from '@/core/scoring/attemptStore'
 import { readDataModelVersion, writeDataModelVersion } from './dataModelVersion'
 import { CURRENT_DATA_MODEL_VERSION, APP_DATA_MIGRATIONS } from './migrationRegistry'
 import { runDataMigrations } from './migrationRunner'

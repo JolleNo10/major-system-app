@@ -1,4 +1,4 @@
-import { getDb, hasIdb, reqToPromise, txDone } from '@/core/scoring/attemptStore'
+import { getDb, hasIdb, reqToPromise, txDone } from '@/core/indexedDb'
 
 const STORY_STORE = 'mnemonics'
 const LEGACY_STORE = 'pi_stories'

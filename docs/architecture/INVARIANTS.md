@@ -21,9 +21,10 @@ architecture document.
 
 ## Identity and persistence
 
-- `src/core/scoring/attemptStore.ts` is the single owner of the
-  `major-system` IndexedDB connection and version. Capabilities using that
-  database reuse `getDb()`; they never open or version it independently.
+- `src/core/indexedDb.ts` owns the single `major-system` IndexedDB connection,
+  schema version, and transaction primitives. All production consumers reuse
+  its `getDb()`. Scoring and feature persistence own their respective record
+  semantics and policies.
 - A feature may read, write, migrate, reset, import, or export only persistence
   it owns unless a shared persistence contract explicitly delegates otherwise.
   Production code must not broadly clear browser storage.

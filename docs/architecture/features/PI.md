@@ -87,8 +87,8 @@ Major System word provider through `@/features/major-system`.
 
 - `@/features/major-system` supplies `useWords()`.
 - `core/scoring` supplies attempts, SM-2, timing, and quiz helpers.
-- `core/scoring/attemptStore.ts` supplies the IndexedDB connection and
-  transaction helpers used by Pi story persistence.
+- Pi story persistence uses the shared IndexedDB connection and transaction
+  helpers directly from `core/indexedDb.ts`.
 - app settings supply maximum digits, answer batch size, and maintenance batch
   size; app layout contracts receive Pi header/rail content.
 

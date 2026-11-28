@@ -21,19 +21,24 @@ feature keys or record schemas. The module that defines a key owns that state.
 
 ## IndexedDB: one connection and version owner
 
-`src/core/scoring/attemptStore.ts` is the single owner of the `major-system`
-database, currently version 4. All capabilities using this database call its
-`getDb()` and transaction helpers. Never call `indexedDB.open('major-system',
-...)` elsewhere: competing connections or versions can block upgrades and hang
-runtime work even when typechecks and ordinary tests pass.
+`src/core/indexedDb.ts` owns the single `major-system` connection, version 4
+schema, and request and transaction primitives. Production consumers use its
+cached `getDb()`, which opens the database lazily and resolves after any schema
+upgrade completes. Competing connections or versions can block upgrades.
 
-The diagram shows the database schema owner and how Pi uses its connection.
+Attempt conversion and retention belong to scoring. Pi owns story records and
+their persistence policy. Keeping the connection in the attempt store would
+make unrelated authored-content persistence depend on scoring and could
+trigger historical attempt conversion during story access. A generic database
+repository would move record semantics and persistence policies away from
+their owners.
 
 ```mermaid
 flowchart TD
-    Owner["core/scoring/attemptStore.ts<br/>DB major-system v4"] -->|owns schema| Attempts["attempts"]
+    Owner["core/indexedDb.ts<br/>DB major-system v4"] -->|owns schema| Attempts["attempts"]
     Owner -->|owns schema| Mnemonics["mnemonics"]
     Owner -->|owns schema| LegacyPi["pi_stories"]
+    AttemptStore["core/scoring/attemptStore.ts"] -->|reuses connection| Owner
     PiStories["pi/shared/story/piStories.ts"] -->|reuses connection| Owner
 ```
 
@@ -45,11 +50,27 @@ Significant object stores:
 | `mnemonics` | Canonical Pi stories stored as `{targetId, text, image, updatedAt}`, keyed by `pi:segment:<zero-based segment>`. Historical geography records and opaque metadata can also remain in this store. |
 | `pi_stories` | Legacy Pi records keyed by zero-based `seg`. This store is retained as a read-only fallback during story reads. Explicit deletion removes both representations. |
 
-To add an object store, change `attemptStore.ts`, increment `DB_VERSION`, create
-the store in the single `onupgradeneeded` handler behind an
-`objectStoreNames.contains()` guard, and test upgrade/idempotence-relevant
-behavior. Reuse `getDb()` from the consuming adapter. Do not make a
-feature-owned version constant or connection.
+The `attempts` store uses the auto-incrementing `id` key path. Its indices
+are `by_key` on `key`, `by_at` on `at`, and `by_key_at` on `[key, at]`.
+The `mnemonics` and `pi_stories` key paths are `targetId` and `seg`.
+
+For a future object-store addition, increment `DB_VERSION` in `indexedDb.ts`
+and add guarded creation to its single `onupgradeneeded` handler. Test upgrades
+from historical versions, including incomplete schemas. The v3 upgrade
+backfilled `pi_stories` for databases that reached v2 without it. The v4
+upgrade added `mnemonics`. The guarded creation paths still handle both
+missing stores while preserving existing stores and records.
+
+## Historical attempt readiness
+
+`src/core/scoring/attemptStore.ts` owns the best-effort conversion of attempts
+embedded in `major-item-data`. Attempt APIs wait for a shared readiness promise
+that runs the conversion once per module lifetime after the database opens.
+The conversion honors the existing `major-attempts-migrated` marker,
+preserves opaque attempt fields and item metadata, and strips the imported
+attempt arrays from localStorage after the IndexedDB transaction completes.
+Direct `getDb()` consumers, including Pi stories, use the database
+independently of attempt readiness.
 
 ## localStorage ownership
 
@@ -74,8 +95,8 @@ data-model marker in localStorage, `major-data-model-version`. Missing or
 invalid legacy state is version `0`. The current model is version `1`. This
 marker is separate from user preferences in `major-settings` and from the
 IndexedDB schema version (`DB_VERSION = 4`) owned by
-`src/core/scoring/attemptStore.ts`. `src/app/App.tsx` starts ordinary attempt
-persistence bootstrap after the compatibility gate allows it to mount.
+`src/core/indexedDb.ts`. `src/app/App.tsx` starts ordinary best-effort attempt
+initialization from its mount effect after the compatibility gate succeeds.
 Logical migrations that need persistence for a conversion may call the
 relevant persistence APIs explicitly. The shared connection and low-level
 schema upgrades stay with the database owner.
@@ -170,6 +191,7 @@ supported transfer mechanism to the separate application.
 
 - `src/app/dataMigrations/migrationRegistry.ts`
 - `src/app/settings/settings.ts`
+- `src/core/indexedDb.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/core/storage.ts`
 - `src/features/pi/shared/story/piStories.ts`
