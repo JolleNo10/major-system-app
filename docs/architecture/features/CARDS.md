@@ -25,12 +25,18 @@ their data shapes allow it.
 
 ## Ownership
 
-- `shared/` — generic single-value card and deck-memo mechanics used by Themed;
-  PAO keeps its structurally different workflow separate.
+- `shared/` — Themed-specific single-value workflow mechanics plus shared card
+  selection, parsing, deck construction, and Deck Memo history/presentation.
+  Themed and PAO share identical Cards-domain utilities and Deck Memo
+  history/presentation, while retaining independent learning controllers and
+  persisted histories. A single configurable Deck Memo engine was rejected
+  because individual-card and PAO triple study have distinct progression,
+  answer, and presentation semantics; combining them would add flavor
+  conditionals and couple their workflows unnecessarily.
 - `themed/` — themed shipped data, layered editable provider, editor overlay,
   and Themed wrapper.
-- `pao/` — PAO data/parser/provider/editor, Encode/Decode/Deck Memo workflows,
-  triple grouping, and role presentation.
+- `pao/` — PAO data/parser/provider/editor, Encode/Decode learning and triple
+  progression, role presentation, and its independent Deck Memo controller.
 - `core/cards.ts` — generic 52-card identity/rank/suit primitives used across
   flavors; no flavor semantics.
 
@@ -98,8 +104,16 @@ parsers, role helpers, and drill engines remain internal.
 - `src/features/cards/index.ts`
 - `src/features/cards/shared/CardsDrill.tsx`
 - `src/features/cards/shared/DeckMemoDrill.tsx`
+- `src/features/cards/shared/cardSelection.ts`
+- `src/features/cards/shared/deck.ts`
+- `src/features/cards/shared/deckMemoHistory.ts`
+- `src/features/cards/shared/useDeckMemoHistory.ts`
+- `src/features/cards/shared/CardFace.tsx`
+- `src/features/cards/shared/CardSuitSelector.tsx`
+- `src/features/cards/shared/DeckMemoResult.tsx`
 - `src/features/cards/themed/CardWordsContext.tsx`
 - `src/features/cards/pao/PaoCardsDrill.tsx`
+- `src/features/cards/pao/PaoDeckMemoDrill.tsx`
 - `src/features/cards/pao/PaoCardsContext.tsx`
 - `src/features/cards/pao/triples.ts`
 

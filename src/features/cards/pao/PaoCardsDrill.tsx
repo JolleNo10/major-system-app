@@ -13,17 +13,18 @@ import {
 } from '@/core/scoring/roundScheduler'
 import { shuffle, pickDistractors } from '@/core/scoring/quiz'
 import { applyRoundAttempt, type RoundStat } from '@/core/scoring/roundStats'
-import { readString, readJSON, safeSet } from '@/core/storage'
+import { readString, safeSet } from '@/core/storage'
 import { matchesAnswerLoose } from '@/core/answerMatch'
-import { CARDS, RANKS, rankIndex } from '@/core/cards'
+import { CARDS } from '@/core/cards'
 import type { Card, Suit } from '@/core/cards'
 import { PAO_FIELDS, type PaoField } from '@/features/cards/pao/paoCards'
 import { PAO_ROLE, RoleTag, RoleValue } from '@/features/cards/pao/paoRoles'
 import type { AnswerMode } from '@/core/types'
+import { loadSuits, loadRankRange, numbersForSuits, limitByRank, loadDeckCount, clampDeckCount, toggleActiveSuit } from '@/features/cards/shared/cardSelection'
+import { parseCardCode } from '@/features/cards/shared/deck'
+import { CardSuitSelector } from '@/features/cards/shared/CardSuitSelector'
 import { RankRangeSelector } from '@/core/ui/RankRangeSelector'
 
-const ALL_SUITS: Suit[] = ['♣', '♦', '♥', '♠']
-const SUIT_LETTERS: Record<string, Suit> = { C: '♣', D: '♦', H: '♥', S: '♠' }
 const CARD_BY_NUMBER = new Map(CARDS.map(c => [c.number, c]))
 
 type PaoDrillType = 'encode' | 'decode' | 'deck-memo'
@@ -41,24 +42,6 @@ const DRILL_LABELS: Record<PaoDrillType, string> = {
 }
 
 const cardLabel = (card: Card) => `${card.rank}${card.suit}`
-
-function parseCardCode(raw: string): Card | null {
-  const s = raw.trim().toUpperCase()
-  if (s.length < 2) return null
-  const suit = SUIT_LETTERS[s.slice(-1)]
-  if (!suit) return null
-  return CARDS.find(c => c.rank === s.slice(0, -1) && c.suit === suit) ?? null
-}
-
-function numbersForSuits(suits: Set<Suit>): string[] {
-  return CARDS.filter(c => suits.has(c.suit)).map(c => c.number)
-}
-
-function loadSuits(key: string): Set<Suit> {
-  const parsed = readJSON<string[]>(key, [])
-  const valid = parsed.filter((s): s is Suit => (ALL_SUITS as string[]).includes(s))
-  return valid.length > 0 ? new Set(valid) : new Set(ALL_SUITS)
-}
 
 const isPaoField = (v: string): v is PaoField => (PAO_FIELDS as readonly string[]).includes(v)
 
@@ -78,18 +61,6 @@ function loadDecodeFields(key: string, legacyKey: string): Set<PaoField> {
   const legacy = readString(legacyKey)
   if (legacy && isPaoField(legacy)) return new Set([legacy])
   return new Set<PaoField>(['person'])
-}
-
-const LAST_RANK = RANKS.length - 1
-
-function loadRankRange(key: string): [number, number] {
-  const p = readJSON<number[]>(key, [])
-  if (p.length === 2 && p[0] >= 0 && p[1] <= LAST_RANK && p[0] <= p[1]) return [p[0], p[1]]
-  return [0, LAST_RANK]
-}
-
-function limitByRank(numbers: string[], range: [number, number]): string[] {
-  return numbers.filter(n => rankIndex(n) >= range[0] && rankIndex(n) <= range[1])
 }
 
 const emptyInput = { person: '', action: '', object: '' }
@@ -131,12 +102,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
     t === 'encode' && singleSuit ? limitByRank(activeNumbers, rankRange) : activeNumbers
   const drillNumbers = poolFor(drillType)
 
-  const [deckCount, setDeckCount] = useState<number>(() => {
-    const nums = numbersForSuits(loadSuits(suitsKey))
-    const n = parseInt(readString(deckCountKey) ?? '', 10)
-    if (!isNaN(n) && n >= 2) return Math.min(n, nums.length)
-    return nums.length
-  })
+  const [deckCount, setDeckCount] = useState<number>(() => loadDeckCount(deckCountKey, numbersForSuits(loadSuits(suitsKey)).length))
 
   // Selected Decode hint fields in canonical P/A/O order (stable while unchanged).
   const orderedDecodeFields = useMemo(() => PAO_FIELDS.filter(f => decodeFields.has(f)), [decodeFields])
@@ -335,9 +301,8 @@ export function PaoCardsDrill({ answerMode }: Props) {
 
   const toggleSuit = (suit: Suit) => {
     setActiveSuits(prev => {
-      if (prev.has(suit) && prev.size === 1) return prev
-      const next = new Set(prev)
-      if (next.has(suit)) next.delete(suit); else next.add(suit)
+      const next = toggleActiveSuit(prev, suit)
+      if (next === prev) return prev
       safeSet(suitsKey, JSON.stringify([...next]))
       const nums = numbersForSuits(next)
       setDeckCount(dc => Math.min(dc, nums.length))
@@ -376,28 +341,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
         >📇 Edit words</button>
       </div>
 
-      {/* Suit filter */}
-      <div className="flex items-center gap-2 -mt-4">
-        <span className="text-xs text-zinc-500 mr-1">Suits:</span>
-        {ALL_SUITS.map(suit => {
-          const active = activeSuits.has(suit)
-          const isRed = suit === '♥' || suit === '♦'
-          return (
-            <button
-              key={suit}
-              onClick={() => toggleSuit(suit)}
-              title={active ? `Remove ${suit}` : `Add ${suit}`}
-              className={`w-9 h-9 rounded-lg text-lg font-bold transition-colors ${
-                active
-                  ? isRed ? 'bg-rose-600/20 text-rose-400 border border-rose-600'
-                          : 'bg-zinc-700 text-zinc-100 border border-zinc-500'
-                  : 'bg-zinc-900 text-zinc-600 border border-zinc-800'
-              }`}
-            >{suit}</button>
-          )
-        })}
-        <span className="text-xs text-zinc-600 ml-1 tabular-nums">{activeNumbers.length} cards</span>
-      </div>
+      <CardSuitSelector activeSuits={activeSuits} onToggleSuit={toggleSuit} />
 
       {/* Rank range — narrows the Encode pool to a window of one suit */}
       {drillType === 'encode' && singleSuit && (
@@ -419,7 +363,7 @@ export function PaoCardsDrill({ answerMode }: Props) {
         (() => {
           const memoMax = activeNumbers.length
           const memoMin = Math.min(2, memoMax)
-          const memoCount = Math.max(memoMin, Math.min(deckCount, memoMax))
+          const memoCount = clampDeckCount(deckCount, memoMax)
           return (
         <>
           <div className="flex items-center gap-3 -mt-2">

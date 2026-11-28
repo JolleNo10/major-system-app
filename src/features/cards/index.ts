@@ -5,8 +5,9 @@
 // features) imports from '@/features/cards'; everything else in this folder
 // is internal. Keep this surface small.
 //
-// Internally split into shared/ (single-value Card→Word engine), themed/
-// (Themed Deck), and pao/ (PAO Deck).
+// Internally split into shared/ (Themed single-value workflow and common card
+// selection, deck, and Deck Memo history/presentation), themed/ (Themed data),
+// and pao/ (PAO data and independent learning/triple workflow).
 
 export { CardWordsProvider, useCardWords } from '@/features/cards/themed/CardWordsContext'
 export { ThemedCardsDrill } from '@/features/cards/themed/ThemedCardsDrill'
