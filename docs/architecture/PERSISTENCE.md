@@ -78,12 +78,13 @@ Architecturally significant groups are:
 
 | Owner | Keys/state |
 | --- | --- |
-| `core/scoring` | `major-item-data`, `major-attempts-migrated`, typing-speed state; schemas support Major/Pi scoring consumers. |
+| `core/scoring/attemptStore.ts` | `major-attempts-migrated` and the historical conversion of attempts embedded in `major-item-data`. |
+| `core/scoring/typingSpeed.ts` | Typing-speed state (`major-typing-speed`, `major-typing-speed-digit`). |
 | `core/ui` and `app/settings` | Global answer and UI preferences, including app-owned `major-settings`. |
 | `app/dataMigrations` | `major-data-model-version`, the application-wide logical user-data version. |
-| Major System | `major-word-*`, `major-soundkey-*`, sequence/speed preferences. Layered word and sound-key records use `createWordStore`. |
+| Major System | `major-item-data` active item records, `major-word-*`, `major-soundkey-*`, sequence/speed preferences. Layered word and sound-key records use `createWordStore`. |
 | Cards | `major-cardword-*`, `major-pao-*`, deck-memo histories, drill/suit/range preferences. Themed and PAO stores are independent even when PAO seeds Person values from Themed. |
-| Pi | `major-pi-*` session, selection, memoed/flawless, anchor, story-era, and maintenance state. Exact keys are defined beside their owners. |
+| Pi | `major-pi-*` session, selection, memoed/flawless, anchor, and story-era state, plus `major-pi-maintain` segment maintenance records. Exact keys are defined beside their owners. |
 
 Small view preferences need not be catalogued here. Their ownership still
 follows the defining module and feature namespace.
@@ -194,6 +195,9 @@ supported transfer mechanism to the separate application.
 - `src/core/indexedDb.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/core/storage.ts`
+- `src/core/scoring/typingSpeed.ts`
+- `src/features/major-system/itemStore.ts`
+- `src/features/pi/maintain/piMaintainStore.ts`
 - `src/features/pi/shared/story/piStories.ts`
 
 ## Historical rationale

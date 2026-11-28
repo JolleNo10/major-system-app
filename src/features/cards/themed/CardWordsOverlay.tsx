@@ -47,7 +47,6 @@ export function CardWordsOverlay({ onClose }: Props) {
         keys={CARD_NUMBERS}
         groups={GROUPS}
         renderLabel={renderLabel}
-        showAccuracy={false}
         exportName="card-words.csv"
       />
     </Overlay>

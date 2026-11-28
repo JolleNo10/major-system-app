@@ -1,5 +1,5 @@
-import { loadStore, medianMs } from '@/core/scoring/itemStore'
-import { RECALL_SLOW_MS } from '@/core/scoring/scoring'
+import { itemKey, loadStore } from './itemStore'
+import { medianMs, RECALL_SLOW_MS } from '@/core/scoring/scoring'
 import { recallColor } from '@/core/scoring/recallColor'
 import type { RoundStat } from '@/core/scoring/roundStats'
 import type { Direction } from '@/core/types'
@@ -101,7 +101,7 @@ export function RoundStatsPanel({ stats, masteredSet, pool, dir, low, high, onRe
         {ordered.map(n => {
           const s = stats[n]
           const latencies = s?.latencies ?? []
-          const allTime = store[`${dir}:${n}`]
+          const allTime = store[itemKey(dir, n)]
           const allTimeTotal = allTime ? allTime.correct + allTime.wrong : 0
           const isSlowCorrect = s && s.wrong === 0 && s.correct > 0
             && s.lastMs !== undefined && s.lastMs >= RECALL_SLOW_MS

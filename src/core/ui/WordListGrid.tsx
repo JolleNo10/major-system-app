@@ -1,8 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import type { WordStoreValue } from '@/core/createWordStore'
-import { getStats } from '@/core/scoring/useStats'
 import { parseWordsCsv, serializeWordsCsv } from '@/core/wordsCsv'
-import type { AllStats } from '@/core/types'
 
 interface Group {
   label: ReactNode
@@ -14,7 +12,10 @@ interface Props {
   keys: string[]
   renderLabel?: (key: string) => ReactNode
   groups?: Group[]
-  showAccuracy?: boolean
+  accuracyStats?: Readonly<Record<string, {
+    correct: number
+    wrong: number
+  }>>
   exportName?: string
 }
 
@@ -23,7 +24,7 @@ export function WordListGrid({
   keys,
   renderLabel,
   groups,
-  showAccuracy = true,
+  accuracyStats,
   exportName = 'words.csv',
 }: Props) {
   const { words, shipped, saved, overrides, setOverride, resetOverride, resetTrials, persist, resetFactory, importSaved } = store
@@ -32,7 +33,6 @@ export function WordListGrid({
   const [importMsg, setImportMsg] = useState<string | null>(null)
   const [importErrors, setImportErrors] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const stats: AllStats = showAccuracy ? getStats() : {}
 
   const trialCount = Object.keys(overrides).length
   const savedCount = Object.keys(saved).length
@@ -94,9 +94,9 @@ export function WordListGrid({
     const isEditing = editing === key
     const isTrial = key in overrides
     const isSaved = !isTrial && key in saved
-    const s = stats[key]
+    const s = accuracyStats?.[key]
     const total = s ? s.correct + s.wrong : 0
-    const accuracy = total > 0 ? s.correct / total : null
+    const accuracy = s && total > 0 ? s.correct / total : null
 
     return (
       <div
@@ -122,7 +122,7 @@ export function WordListGrid({
         <div className="flex items-start justify-between mb-1">
           <span className="text-xs font-mono text-zinc-600">{renderLabel ? renderLabel(key) : key}</span>
           <div className="flex items-center gap-1">
-            {accuracy !== null && (
+            {s && accuracy !== null && (
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   accuracy >= 0.8 ? 'bg-green-500' : accuracy >= 0.5 ? 'bg-yellow-500' : 'bg-red-500'
@@ -224,7 +224,7 @@ export function WordListGrid({
       )}
 
       <p className="text-xs text-zinc-600 text-center">
-        Yellow = pending edit (not yet saved) · Violet = saved customization{showAccuracy ? ' · Coloured dot = training history' : ''}
+        Yellow = pending edit (not yet saved) · Violet = saved customization{accuracyStats ? ' · Coloured dot = training history' : ''}
       </p>
     </div>
   )

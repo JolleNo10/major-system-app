@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useWords } from '@/features/major-system/WordsContext'
-import { useStats, buildRepQueue, getNextDueMs } from '@/core/scoring/useStats'
+import { recordMajorAnswer, buildRepQueue, getNextDueMs } from './majorStats'
 import { FAST_MS, SLOW_MS } from '@/core/scoring/scoring'
 import { MultipleChoice } from '@/core/ui/MultipleChoice'
 import { TypingInput } from '@/core/ui/TypingInput'
@@ -29,7 +29,6 @@ interface Props { answerMode: AnswerMode }
 
 export function RepetitionDrill({ answerMode }: Props) {
   const { words } = useWords()
-  const { recordFull } = useStats()
   const allNums = Object.keys(words)
 
   const [queue, setQueue] = useState<QueueItem[]>(() => buildRepQueue(allNums))
@@ -85,7 +84,7 @@ export function RepetitionDrill({ answerMode }: Props) {
     // it applied so the re-queue decision matches the SM-2 due date just written.
     const hintApplied = current.dir === 'enc' && hintUsed
     const chars = answerMode === 'typing' ? answer.length : 0
-    const grade = recordFull(current.dir, current.num, correct, ms, answerMode, hintApplied, chars)
+    const grade = recordMajorAnswer(current.dir, current.num, correct, ms, answerMode, hintApplied, chars)
 
     if (correct) setSessionCorrect(c => c + 1)
     else setSessionWrong(w => w + 1)
@@ -104,7 +103,7 @@ export function RepetitionDrill({ answerMode }: Props) {
       })
       next()
     }, 1500)
-  }, [current, answered, words, answerMode, hintUsed, recordFull, next])
+  }, [current, answered, words, answerMode, hintUsed, next])
 
   // ── Empty state ─────────────────────────────────────────────────────────────
   if (queue.length === 0) {

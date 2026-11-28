@@ -131,6 +131,7 @@ docker run -p 8080:80 mnemonics
 | `src/app/modes.tsx` | Registry of the app's practice modes |
 | `src/features/major-system/words.csv` | Default Major System word list for 00–99 |
 | `src/features/major-system/soundKey.csv` | Digit-to-consonant sound mappings |
-| `src/core/scoring/itemStore.ts` | Persistent per-item scoring and latency data |
-| `src/core/scoring/useStats.ts` | Scheduling and weak-spot statistics |
+| `src/features/major-system/itemStore.ts` | Major System item schedules and performance records |
+| `src/features/major-system/majorStats.ts` | Major System answer recording, aggregate statistics, and repetition queue |
+| `src/features/major-system/numberStats.ts` | Major System weakness ranking |
 | `src/features/major-system/WordsContext.tsx` | Combines defaults with saved word-list changes |

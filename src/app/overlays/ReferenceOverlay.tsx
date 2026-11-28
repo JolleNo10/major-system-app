@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { SoundKeyGrid, useWords } from '@/features/major-system'
+import { clearSchedules, getStats, SoundKeyGrid, useWords } from '@/features/major-system'
 import { WordListGrid } from '@/core/ui/WordListGrid'
 import { Overlay, TabButton } from '@/app/layout/Overlay'
-import { clearSchedules } from '@/core/scoring/itemStore'
 
 const MAJOR_KEYS = Array.from({ length: 100 }, (_, i) => i.toString().padStart(2, '0'))
 
@@ -23,7 +22,9 @@ export function ReferenceOverlay({ onClose }: Props) {
 
   return (
     <Overlay onClose={onClose} ariaLabel="Reference" header={header} maxWidth="max-w-4xl">
-      {tab === 'sound-key' ? <SoundKeyGrid /> : <WordListGrid store={words} keys={MAJOR_KEYS} />}
+      {tab === 'sound-key'
+        ? <SoundKeyGrid />
+        : <WordListGrid store={words} keys={MAJOR_KEYS} accuracyStats={getStats()} />}
 
       <div className="mt-10 pt-6 border-t border-zinc-800/60">
         <p className="text-xs font-semibold text-zinc-600 uppercase tracking-wider mb-3">Dev</p>

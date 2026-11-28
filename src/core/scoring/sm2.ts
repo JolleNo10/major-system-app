@@ -1,6 +1,21 @@
 import type { AnswerMode } from '@/core/types'
-import { DAY_MS, type ItemRecord } from '@/core/scoring/itemStore'
-import { FAST_MS, SLOW_MS, MIN_EASE } from '@/core/scoring/scoring'
+import { DAY_MS, DEFAULT_EASE, FAST_MS, SLOW_MS, MIN_EASE } from '@/core/scoring/scoring'
+
+export interface Sm2State {
+  ease: number
+  intervalDays: number
+  dueAt: number
+  lastSeenAt: number
+  reps: number
+}
+
+export const DEFAULT_SM2_STATE: Sm2State = {
+  ease: DEFAULT_EASE,
+  intervalDays: 0,
+  dueAt: 0,
+  lastSeenAt: 0,
+  reps: 0,
+}
 
 export function gradeAnswer(correct: boolean, ms: number, answerMode: AnswerMode): number {
   if (!correct) return 2
@@ -9,7 +24,7 @@ export function gradeAnswer(correct: boolean, ms: number, answerMode: AnswerMode
   return 4
 }
 
-export function applySm2(item: ItemRecord, grade: number): ItemRecord {
+export function applySm2<T extends Sm2State>(item: T, grade: number): T {
   const now = Date.now()
   if (grade < 3) {
     return {

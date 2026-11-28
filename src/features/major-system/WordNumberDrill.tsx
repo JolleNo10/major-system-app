@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useWords } from '@/features/major-system/WordsContext'
-import { useStats } from '@/core/scoring/useStats'
+import { recordMajorAnswer } from './majorStats'
 import { MultipleChoice } from '@/core/ui/MultipleChoice'
 import { TypingInput } from '@/core/ui/TypingInput'
 import { ScoreBar } from '@/core/ui/ScoreBar'
@@ -59,7 +59,6 @@ interface Props {
 
 export function WordNumberDrill({ config, answerMode, pool: customPool }: Props) {
   const { words } = useWords()
-  const { recordFull } = useStats()
   const { settings } = useSettings()
 
   const [low, setLow] = useState(0)
@@ -161,7 +160,7 @@ export function WordNumberDrill({ config, answerMode, pool: customPool }: Props)
     const chars = answerMode === 'typing' ? question.answer.length : 0
     const adjusted = adjustLatency(ms, answerMode, chars)
     const hinted = config.showHint && hintUsed
-    recordFull(config.dir, question.number, correct, ms, answerMode, hinted, chars)
+    recordMajorAnswer(config.dir, question.number, correct, ms, answerMode, hinted, chars)
     if (correct) {
       setSessionCorrect(c => c + 1)
       setStreak(s => { const n = s + 1; setBestStreak(b => Math.max(b, n)); return n })
@@ -179,7 +178,7 @@ export function WordNumberDrill({ config, answerMode, pool: customPool }: Props)
       ok: correct, rawMs: ms, adjustedMs: adjusted, hinted,
     }))
     setTimeout(() => next(), 1500)
-  }, [answered, paused, question, answerMode, config, recordFull, next, hintUsed, elapsedMs, wasPaused])
+  }, [answered, paused, question, answerMode, config, next, hintUsed, elapsedMs, wasPaused])
 
   // Round mastery — how well the full selected set is known (continuous + counts)
   const progress = roundProgress(roundStateRef.current, pool, cfg)

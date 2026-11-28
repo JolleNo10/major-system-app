@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react'
 import { useWords } from '@/features/major-system'
 import { useSettings } from '@/app/settings/SettingsContext'
-import { DAY_MS } from '@/core/scoring/itemStore'
+import { DAY_MS } from '@/core/scoring/scoring'
 import { PiNumberQuiz, type PiQuizCompletion } from '@/features/pi/shared/PiNumberQuiz'
 import { recordSegmentTries } from '@/features/pi/shared/piStats'
 import {

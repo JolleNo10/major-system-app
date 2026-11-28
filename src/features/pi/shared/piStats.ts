@@ -1,8 +1,7 @@
 import type { AnswerMode } from '@/core/types'
 import { readJSON, safeSet } from '@/core/storage'
 import { getAllAttempts, addAttemptRaw } from '@/core/scoring/attemptStore'
-import { medianMs } from '@/core/scoring/itemStore'
-import { HISTORY_HALFLIFE_DAYS } from '@/core/scoring/scoring'
+import { HISTORY_HALFLIFE_DAYS, medianMs } from '@/core/scoring/scoring'
 import { PI_PAIRS } from '@/features/pi/shared/piDigits'
 import { segmentResultsFromRun, wholeSegmentCount } from '@/features/pi/shared/piSegments'
 

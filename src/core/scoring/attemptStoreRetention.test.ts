@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { DAY_MS, HISTORY_MAX, HISTORY_RETENTION_DAYS } from './itemStore'
-import { addAttemptRaw, addAttemptRawOrThrow, getAttemptsForKey } from './attemptStore'
+import { DAY_MS } from './scoring'
+import {
+  addAttemptRaw, addAttemptRawOrThrow, getAttemptsForKey, HISTORY_MAX, HISTORY_RETENTION_DAYS,
+} from './attemptStore'
 
 let testKey = 0
 

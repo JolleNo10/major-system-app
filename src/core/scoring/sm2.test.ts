@@ -1,11 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { gradeAnswer, applySm2 } from '@/core/scoring/sm2'
-import { type ItemRecord } from '@/core/scoring/itemStore'
+import { gradeAnswer, applySm2, DEFAULT_SM2_STATE, type Sm2State } from './sm2'
 
-const base: ItemRecord = {
-  correct: 0, wrong: 0, latencies: [], hintCount: 0,
-  ease: 2.5, intervalDays: 0, dueAt: 0, lastSeenAt: 0, reps: 0,
-}
+const base: Sm2State = DEFAULT_SM2_STATE
 
 describe('gradeAnswer', () => {
   it('grades a wrong answer 2', () => {
@@ -19,6 +15,14 @@ describe('gradeAnswer', () => {
 })
 
 describe('applySm2', () => {
+  it.each([2, 4])('preserves caller-owned fields on grade %i', grade => {
+    const item = { ...base, correct: 8, metadata: { source: 'legacy' } }
+    const scheduled = applySm2(item, grade)
+    expect(scheduled.correct).toBe(8)
+    expect(scheduled.metadata).toBe(item.metadata)
+    expect(item).toEqual({ ...base, correct: 8, metadata: { source: 'legacy' } })
+  })
+
   it('resets reps/interval and lowers ease on a lapse (grade < 3)', () => {
     const r = applySm2({ ...base, reps: 4, intervalDays: 20, ease: 2.5 }, 2)
     expect(r.reps).toBe(0)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getAllAttempts } from '@/core/scoring/attemptStore'
-import { medianMs } from '@/core/scoring/itemStore'
+import { medianMs } from '@/core/scoring/scoring'
 import { readJSON, safeSet } from '@/core/storage'
 import { isSegmentAnchor, segmentIndexForPosition, wholeSegmentCount } from '@/features/pi/shared/piSegments'
 

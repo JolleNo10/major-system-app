@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { DAY_MS } from '@/core/scoring/itemStore'
+import { DAY_MS } from '@/core/scoring/scoring'
 import {
   getSegSchedule, loadMaintainStore, rescheduleSegment,
 } from '@/features/pi/maintain/piMaintainStore'
@@ -49,6 +49,37 @@ describe('rescheduleSegment', () => {
     expect(rec.intervalDays).toBe(0)
     expect(rec.wrong).toBe(1)
     expect(Math.abs(rec.dueAt - Date.now())).toBeLessThan(5000)
+  })
+
+  it('preserves the serialized fields of a new zero-based segment', () => {
+    rescheduleSegment(0, true)
+
+    expect(JSON.parse(localStorage.getItem('major-pi-maintain')!)).toEqual({
+      '0': {
+        correct: 1, wrong: 0, latencies: [], hintCount: 0,
+        ease: 2.5, intervalDays: 1, reps: 1,
+        dueAt: expect.any(Number), lastSeenAt: expect.any(Number),
+      },
+    })
+  })
+
+  it('keeps historical fields and metadata when rescheduling', () => {
+    const historical = {
+      ...getSegSchedule({}, 0), latencies: [301], hintCount: 2, metadata: { source: 'legacy' },
+    }
+    const { latencies: _latencies, hintCount: _hintCount, ...withoutLegacyFields } = historical
+    localStorage.setItem('major-pi-maintain', JSON.stringify({ 0: historical, 1: withoutLegacyFields }))
+
+    rescheduleSegment(0, false)
+    rescheduleSegment(1, true)
+
+    const records = loadMaintainStore()
+    expect(records[0]).toMatchObject({
+      latencies: [301], hintCount: 2, metadata: { source: 'legacy' }, wrong: 1,
+    })
+    expect(records[1]).toMatchObject({ metadata: { source: 'legacy' }, correct: 1, intervalDays: 1 })
+    expect(records[1]).not.toHaveProperty('latencies')
+    expect(records[1]).not.toHaveProperty('hintCount')
   })
 
   it('an unseen segment reschedules from defaults (due now → 1 day out)', () => {

@@ -1,4 +1,4 @@
-import { DAY_MS } from '@/core/scoring/itemStore'
+import { DAY_MS } from '@/core/scoring/scoring'
 import type { PiSegmentStatus } from '@/features/pi/shared/piStats'
 import { segmentResultsFromRun, type PiSegmentRange } from '@/features/pi/shared/piSegments'
 import {

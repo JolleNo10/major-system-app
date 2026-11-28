@@ -40,7 +40,9 @@ IndexedDB connection.
 - `memo/` — segment study/recall, story editing/rails, and image processing.
 - `recite/` — Full contiguous recitation, Anchors chain practice, mode/range
   setup, run-history rail, and transition pace.
-- `maintain/` — due-batch selection, per-segment SM-2 schedule, and review UI.
+- `maintain/` owns due-batch selection, per-segment maintenance records,
+  scheduling policy, and review UI. It reuses the shared `Sm2State` and SM-2
+  algorithm.
 - `shared/` — authoritative Pi data and segment geometry in `piDigits.ts` and
   `piSegments.ts`, common quiz mechanics, segment selection/status/progress/stats,
   and reusable Pi UI.
@@ -107,12 +109,12 @@ Major System word provider through `@/features/major-system`.
 - `major-pi-sessions` stores capped Full/Practice run summaries. Anchor runs and
   Maintain runs do not create Pi sessions.
 - `major-pi-memoed-segs` and `major-pi-recited-segs` are independent sticky
-  milestones; live status derives from segment-try evidence. Sticky flawless
-  milestone eligibility remains distinct from live segment tries and
-  maintenance rescheduling: milestones require aligned run starts, while the
-  latter record every complete segment covered by a contiguous run.
-- `major-pi-maintain` owns per-segment SM-2 state; `major-pi-anchor-*` owns
-  Anchors selection/pace. Other `major-pi-*` keys are local workflow/view state.
+  milestones. Live status derives from segment-try evidence.
+- `major-pi-maintain` stores Pi-owned maintenance records keyed by zero-based
+  segment. Latency and hint fields remain compatible with historical records.
+  Scheduling and eligibility depend on segment results, status, and schedule
+  fields. `major-pi-anchor-*` stores Anchors selection and pace. Other
+  `major-pi-*` keys are local workflow/view state.
 - Story saves use canonical `mnemonics` records keyed by
   `pi:segment:<zero-based segment>`. Reads prefer canonical content and fall
   back to `pi_stories` without copying. Explicit deletion removes both
@@ -135,9 +137,9 @@ unless a concrete external consumer requires them.
   displayed digit ranges are one-based.
 - Segment tries and maintenance rescheduling operate on every completely
   covered segment of a contiguous run, including complete interior segments in
-  a run with a non-aligned start. Flawless milestones additionally require the
-  run to start at a valid segment anchor; historical recovery applies the same
-  aligned-start rule.
+  a run with a non-aligned start. Direct flawless-run milestone calculation
+  and historical perfect-session recovery require a segment-aligned start.
+  `PiReciteFull` also backfills sticky milestones from learned segment status.
 - A completed session with `anchor === 1` is Full-from-start; other anchors are
   Practice. From-start records require strict non-zero reach improvement.
 - Live segment status comes from recent `piseg:` tries. Memoed and flawlessly
@@ -166,6 +168,7 @@ unless a concrete external consumer requires them.
 - `src/features/pi/recite/PiReciteFull.tsx`
 - `src/features/pi/recite/PiReciteAnchors.tsx`
 - `src/features/pi/maintain/piMaintain.ts`
+- `src/features/pi/maintain/piMaintainStore.ts`
 
 ## Domain vocabulary
 

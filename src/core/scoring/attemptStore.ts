@@ -1,17 +1,22 @@
 import { getDb, hasIdb, reqToPromise, txDone } from '@/core/indexedDb'
-import type { Direction } from '@/core/types'
-import {
-  type Attempt, itemKey, STORAGE_KEY,
-  HISTORY_RETENTION_DAYS, HISTORY_MAX, DAY_MS,
-} from '@/core/scoring/itemStore'
+import { DAY_MS } from '@/core/scoring/scoring'
 
-// Per-answer attempts log, stored in IndexedDB (not the localStorage item blob).
-// Appends are cheap and time/item-indexed; the localStorage store keeps only the
-// small hot metadata used for synchronous question selection.
-//
-// Record: { id (auto), key: "enc:42", at, ok, ms, ...opaque metadata }
+export interface Attempt {
+  at: number    // epoch ms when answered
+  ok: boolean   // correct?
+  ms: number    // recall-adjusted latency (typing time removed)
+}
 
+// Per-answer history retention (attemptStore GC). 90 days ≈ 6 half-lives of a
+// ~2-week forgetting curve (so nothing meaningfully weighted is dropped) and
+// spans several reviews of a mature SM-2 item. HISTORY_MAX is a hard guardrail
+// on array size. (The age-weighting half-life lives in scoring.ts.)
+export const HISTORY_RETENTION_DAYS = 90
+export const HISTORY_MAX = 200
+
+// Per-answer evidence is stored by opaque key and timestamp in IndexedDB.
 const STORE = 'attempts'
+const HISTORICAL_ITEM_KEY = 'major-item-data'
 const MIGRATED_KEY = 'major-attempts-migrated'
 
 interface AttemptRecord extends Attempt {
@@ -37,7 +42,7 @@ function getAttemptDb(): Promise<IDBDatabase> {
 async function migrateOnce(db: IDBDatabase): Promise<void> {
   try {
     if (localStorage.getItem(MIGRATED_KEY)) return
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(HISTORICAL_ITEM_KEY)
     if (raw) {
       const store = JSON.parse(raw) as Record<string, { attempts?: Attempt[] }>
       const tx = db.transaction(STORE, 'readwrite')
@@ -51,7 +56,7 @@ async function migrateOnce(db: IDBDatabase): Promise<void> {
         }
       }
       await txDone(tx)
-      if (changed) localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+      if (changed) localStorage.setItem(HISTORICAL_ITEM_KEY, JSON.stringify(store))
     }
     localStorage.setItem(MIGRATED_KEY, '1')
   } catch {
@@ -106,11 +111,6 @@ export async function addAttemptRaw(key: string, attempt: Attempt): Promise<void
   }
 }
 
-// Item-keyed convenience wrapper (direction + number → "enc:07").
-export function addAttempt(dir: Direction, num: string, attempt: Attempt): Promise<void> {
-  return addAttemptRaw(itemKey(dir, num), attempt)
-}
-
 export async function getAttemptsForKey(key: string): Promise<Attempt[]> {
   if (!hasIdb) return []
   try {
@@ -122,10 +122,6 @@ export async function getAttemptsForKey(key: string): Promise<Attempt[]> {
   } catch {
     return []
   }
-}
-
-export function getAttempts(dir: Direction, num: string): Promise<Attempt[]> {
-  return getAttemptsForKey(itemKey(dir, num))
 }
 
 export async function getAllAttemptsOrThrow(): Promise<Array<{ key: string } & Attempt>> {

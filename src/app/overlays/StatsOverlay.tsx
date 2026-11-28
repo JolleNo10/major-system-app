@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useWords } from '@/features/major-system'
-import { rankByWeakness } from '@/core/scoring/numberStats'
+import { rankByWeakness, useWords } from '@/features/major-system'
 import { recallColor } from '@/core/scoring/recallColor'
 import { bestFromStartReach, bestReach, loadPiSessions, type PiPositionStat, type PiSession, rankPiPositions } from '@/features/pi'
 import { Overlay, TabButton } from '@/app/layout/Overlay'

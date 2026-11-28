@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useWords } from '@/features/major-system/WordsContext'
 import { EncodingDrill } from '@/features/major-system/EncodingDrill'
 import { shuffle } from '@/core/scoring/quiz'
-import { rankByWeakness } from '@/core/scoring/numberStats'
+import { rankByWeakness } from './numberStats'
 import type { AnswerMode } from '@/core/types'
 
 interface Props {

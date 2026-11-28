@@ -34,12 +34,17 @@ from `src/app/modes.tsx`.
 
 - `src/app/` owns composition, global settings, page layout, overlays, and the
   mode registry.
-- `src/core/` owns neutral IndexedDB infrastructure, shared scoring and
-  attempt evidence, localStorage helpers, card primitives, CSV support, and
-  reusable UI. `src/core/indexedDb.ts` owns the shared database connection
+- `src/core/` owns neutral IndexedDB infrastructure, shared scoring algorithms,
+  opaque attempt evidence, localStorage helpers, card primitives, CSV support,
+  and reusable UI. `src/core/indexedDb.ts` owns the shared database connection
   and schema version.
 - `src/features/` owns product-domain data, rules, workflows, and feature-local
-  persistence adapters.
+  persistence adapters, including learning records, statistics, eligibility,
+  and answer-recording orchestration.
+
+The shared `WordListGrid` receives optional caller-owned accuracy counts.
+The app's Major System reference overlay supplies Major System statistics.
+Themed Cards uses the same grid without accuracy data.
 
 `src/app/dataMigrations/` owns the single application-wide logical compatibility
 gate and its ordered migration registry. The gate automatically runs pending
@@ -119,7 +124,7 @@ the ownership boundary here and in the affected feature document.
 
 | Feature | Responsibility | Public boundary |
 | --- | --- | --- |
-| `major-system/` | Sound-key and 00–99 word training | `@/features/major-system` |
+| `major-system/` | Sound-key and 00–99 word training, item schedules, and statistics | `@/features/major-system` |
 | `pi/` | Memo, Recite, Anchors, and Maintain workflows for Pi | `@/features/pi` |
 | `cards/` | Themed and PAO card systems | `@/features/cards` |
 
@@ -162,6 +167,7 @@ boundary should load only the documents for the affected features.
 - `src/app/modes.tsx`
 - `src/core/indexedDb.ts`
 - `src/core/scoring/attemptStore.ts`
+- `src/core/ui/WordListGrid.tsx`
 - `src/features/*/index.ts`
 
 ## Historical rationale

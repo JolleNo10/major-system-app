@@ -49,8 +49,9 @@ integration boundary.
   one-based. A segment is always 10 pairs/20 digits.
 - Segment tries and maintenance rescheduling apply to every complete segment
   covered by a contiguous run, including complete interior segments in a
-  non-aligned run. Flawless milestones additionally require a segment-aligned
-  run start.
+  non-aligned run. Direct flawless-run milestone calculation and historical
+  perfect-session recovery require a segment-aligned start. `PiReciteFull`
+  also backfills sticky milestones from learned segment status.
 - Anchor runs are isolated from normal Pi attempts, sessions, and progress.
 - `PiNumberQuiz` completion is guarded against double recording.
 - IndexedDB has one connection/version owner; story adapters reuse it.

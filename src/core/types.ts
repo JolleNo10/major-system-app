@@ -15,10 +15,3 @@ export type Mode =
 export type AnswerMode = 'multiple-choice' | 'typing'
 
 export type Direction = 'enc' | 'dec'
-
-export interface NumberStats {
-  correct: number
-  wrong: number
-}
-
-export type AllStats = Record<string, NumberStats>

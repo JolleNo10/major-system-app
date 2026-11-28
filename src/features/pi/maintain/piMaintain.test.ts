@@ -1,17 +1,17 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { DAY_MS, DEFAULTS, type ItemRecord } from '@/core/scoring/itemStore'
+import { DAY_MS } from '@/core/scoring/scoring'
 import type { PiSegmentStatus } from '@/features/pi/shared/piStats'
 import {
   buildMaintenanceBatches, rescheduleSegmentsFromRun,
 } from '@/features/pi/maintain/piMaintain'
 import {
-  loadMaintainStore, saveMaintainStore, type MaintainStore,
+  getSegSchedule, loadMaintainStore, saveMaintainStore, type MaintainStore, type PiMaintenanceRecord,
 } from '@/features/pi/maintain/piMaintainStore'
 
 const NOW = 1_700_000_000_000
 
-function rec(dueAt: number): ItemRecord {
-  return { ...DEFAULTS, dueAt }
+function rec(dueAt: number): PiMaintenanceRecord {
+  return { ...getSegSchedule({}, 0), dueAt }
 }
 
 beforeEach(() => {
@@ -115,7 +115,7 @@ describe('rescheduleSegmentsFromRun', () => {
     const now = Date.now()
     const store = Object.fromEntries(
       [50, 51, 52, 53, 54].map(seg => [seg, {
-        ...DEFAULTS,
+        ...getSegSchedule({}, seg),
         dueAt: now - 2 * DAY_MS,
         lastSeenAt: now - 3 * DAY_MS,
       }]),
@@ -133,7 +133,7 @@ describe('rescheduleSegmentsFromRun', () => {
   })
 
   it('reschedules complete segments in a non-aligned run and leaves partial neighbors untouched', () => {
-    const before = Object.fromEntries([0, 1, 2, 3].map(seg => [seg, { ...DEFAULTS }]))
+    const before = Object.fromEntries([0, 1, 2, 3].map(seg => [seg, getSegSchedule({}, seg)]))
     saveMaintainStore(before)
 
     rescheduleSegmentsFromRun(2, Array(29).fill(true))

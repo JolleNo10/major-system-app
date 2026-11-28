@@ -1,6 +1,6 @@
 import type { Direction } from '@/core/types'
-import { loadStore, getItem, medianMs, type ItemRecord } from '@/core/scoring/itemStore'
-import { SLOW_MS, DEFAULT_EASE, MIN_EASE } from '@/core/scoring/scoring'
+import { loadStore, getItem, type ItemRecord } from './itemStore'
+import { medianMs, SLOW_MS, DEFAULT_EASE, MIN_EASE } from '@/core/scoring/scoring'
 
 // All-time per-number weakness ranking for one direction.
 // "Worst" is biased toward RECENT performance, not lifetime history:

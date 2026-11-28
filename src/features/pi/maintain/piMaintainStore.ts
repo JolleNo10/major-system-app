@@ -1,16 +1,26 @@
 import { readJSON, safeSet } from '@/core/storage'
-import { applySm2 } from '@/core/scoring/sm2'
-import { DEFAULTS, type ItemRecord } from '@/core/scoring/itemStore'
-
-// Per-segment SM-2 schedule for the Maintain tab. Keyed by 0-indexed segment,
-// reusing `ItemRecord` so the repo's existing `applySm2` reschedules verbatim.
-// Only the schedule fields (ease/intervalDays/dueAt/reps) drive maintenance; the
-// correct/wrong counts are maintained too so per-segment stats stay meaningful.
-// An unseen segment defaults to `{...DEFAULTS}` → `dueAt 0` → due right now.
+import { applySm2, DEFAULT_SM2_STATE, type Sm2State } from '@/core/scoring/sm2'
 
 const STORE_KEY = 'major-pi-maintain'
 
-export type MaintainStore = Record<number, ItemRecord>
+export interface PiMaintenanceRecord extends Sm2State {
+  correct: number
+  wrong: number
+  // Retained for compatibility with previously serialized schedules.
+  latencies?: number[]
+  hintCount?: number
+}
+
+const DEFAULTS: PiMaintenanceRecord = {
+  correct: 0,
+  wrong: 0,
+  latencies: [],
+  hintCount: 0,
+  ...DEFAULT_SM2_STATE,
+}
+
+// Keys are zero-based segment indices. An unseen segment is due now (dueAt 0).
+export type MaintainStore = Record<number, PiMaintenanceRecord>
 
 export function loadMaintainStore(): MaintainStore {
   return readJSON<MaintainStore>(STORE_KEY, {})
@@ -20,7 +30,7 @@ export function saveMaintainStore(store: MaintainStore): void {
   safeSet(STORE_KEY, JSON.stringify(store))
 }
 
-export function getSegSchedule(store: MaintainStore, seg: number): ItemRecord {
+export function getSegSchedule(store: MaintainStore, seg: number): PiMaintenanceRecord {
   return store[seg] ?? { ...DEFAULTS }
 }
 

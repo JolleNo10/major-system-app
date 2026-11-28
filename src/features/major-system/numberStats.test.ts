@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { rankByWeakness, itemWeakness } from '@/core/scoring/numberStats'
-import type { ItemRecord } from '@/core/scoring/itemStore'
+import { rankByWeakness, itemWeakness } from './numberStats'
+import type { ItemRecord } from './itemStore'
 
 function mockStore(data: Record<string, unknown>) {
   const json = JSON.stringify(data)

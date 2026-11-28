@@ -30,11 +30,14 @@ into `core/`.
   request and transaction helpers. Its public surface is `hasIdb`, `getDb()`,
   `reqToPromise()`, and `txDone()`. It has no imports from scoring, app, or
   feature modules.
-- `scoring/` owns shared Major/Pi scoring and attempt evidence, including
-  per-item SM-2 state, timing adjustment, round scheduling, statistics, and
-  related hooks. `attemptStore.ts` owns attempt persistence and retention. It
-  exposes strict `addAttemptRawOrThrow` and `getAllAttemptsOrThrow` APIs for
-  durable operations, plus best-effort `addAttemptRaw`, `getAttempts*`, and
+- `scoring/` owns shared scoring configuration, timing and statistical
+  utilities, and ephemeral round scheduling and statistics. `sm2.ts` owns
+  `Sm2State`, scheduling defaults, and the SM-2 algorithm. The algorithm
+  depends only on scheduling fields and preserves caller-owned record fields.
+- `attemptStore.ts` owns the `Attempt` evidence contract, persistence, and
+  retention. It accepts opaque string identities and exposes strict
+  `addAttemptRawOrThrow` and `getAllAttemptsOrThrow` APIs for durable
+  operations, plus best-effort `addAttemptRaw`, `getAttemptsForKey`, and
   `getAllAttempts` APIs for interactive consumers. New writes use the fixed
   90-day window and 200-attempt per-key cap.
 - `attemptStore.ts` also owns conversion of historical attempts embedded in
@@ -52,9 +55,13 @@ into `core/`.
 
 ## Decision rules
 
-- Feature milestones, workflow phases, progress, and instructional policy stay
-  in their owning features. Shared attempt records preserve arbitrary metadata
-  without interpreting feature-specific or retired fields.
+- Feature-specific learning state, eligibility, ranking, answer recording,
+  milestones, and workflow policy belong to their features. Core shares
+  algorithms and opaque attempt-evidence infrastructure. Major System owns its
+  item records, persistence, and aggregate statistics. Pi owns its segment
+  maintenance records. Reusing the complete Major System item model for Pi
+  was rejected because their learning evidence and maintenance semantics
+  differ. SM-2 requires only scheduling state.
 - Memo uses its established scoring infrastructure and feature-owned progress
   models. A parallel generic learning framework was rejected because the
   remaining workflows have no consumers for it and already own their learning
@@ -62,8 +69,10 @@ into `core/`.
 - Scheduling constants and algorithms used by existing drills stay in
   `scoring/`; feature-specific eligibility, batching, and completion rules stay
   in the feature caller.
-- A reusable UI component accepts data and callbacks. It must not import a
-  feature store or encode workflow policy.
+- Reusable UI components accept data and callbacks. `WordListGrid` accepts
+  optional accuracy counts from its caller. Having the grid load Major System
+  statistics was rejected because shared presentation should be independent
+  of any particular feature's persistence.
 - `safeSet`/`safeRemove` make localStorage failure non-fatal. User-authored
   IndexedDB writes may deliberately propagate quota errors so the UI can report
   them.
@@ -72,35 +81,38 @@ Unless stated otherwise, arrows mean dependency:
 
 ```mermaid
 flowchart TD
-    Feature["Feature semantics and adapters"] --> Scoring["core/scoring"]
-    Feature --> UI["core/ui"]
-    Scoring --> AttemptStore["core/scoring/attemptStore.ts"]
-    Scoring --> Storage["core/storage"]
+    Major["Major System item records, stats, and answer recording"] --> Sm2["core/scoring/sm2.ts"]
+    Pi["Pi segment maintenance"] --> Sm2
+    Major --> AttemptStore["core/scoring/attemptStore.ts"]
+    PiEvidence["Pi attempt recording and statistics"] --> AttemptStore
+    Sm2 --> Scoring["core/scoring/scoring.ts"]
+    AttemptStore --> Scoring
     AttemptStore --> IndexedDb["core/indexedDb.ts"]
     PiStories["Pi story persistence"] --> IndexedDb
 ```
 
-Scoring and Pi story persistence each use the neutral IndexedDB infrastructure
-directly. See [PERSISTENCE.md](PERSISTENCE.md) for the database schema and
-attempt readiness contract.
+Attempt persistence and Pi story persistence each use the neutral IndexedDB
+infrastructure directly. See [PERSISTENCE.md](PERSISTENCE.md) for the
+database schema and attempt readiness contract.
 
 ## Invariants
 
 - No `core/` import from `app/` or `features/`.
 - Core identities are opaque strings; feature meaning is not parsed in core.
-- The shared `Attempt` contract in `scoring/itemStore.ts` supports active
-  attempt consumers. Attempt records preserve arbitrary persisted metadata;
-  scoring does not interpret retired or feature-specific metadata fields.
+- Attempt records preserve arbitrary persisted metadata. Scoring treats retired
+  and feature-specific metadata fields as opaque.
 - Existing shared APIs are expanded only for a concrete cross-feature need.
 
 ## Source anchors
 
 - `src/core/indexedDb.ts`
+- `src/core/scoring/scoring.ts`
+- `src/core/scoring/sm2.ts`
 - `src/core/scoring/roundScheduler.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/core/createWordStore.tsx`
 - `src/core/storage.ts`
-- `src/core/ui/`
+- `src/core/ui/WordListGrid.tsx`
 
 ## Historical rationale
 

@@ -1,12 +1,19 @@
-import type { AllStats, Direction, AnswerMode } from '@/core/types'
+import type { Direction, AnswerMode } from '@/core/types'
 import {
-  loadStore, saveStore, getItem, setItem, type ItemRecord,
-} from '@/core/scoring/itemStore'
+  itemKey, loadStore, saveStore, getItem, setItem, type ItemRecord,
+} from './itemStore'
 import { OUTLIER_MS, MAX_LATENCIES } from '@/core/scoring/scoring'
-import { addAttempt } from '@/core/scoring/attemptStore'
+import { addAttemptRaw } from '@/core/scoring/attemptStore'
 import { gradeAnswer, applySm2 } from '@/core/scoring/sm2'
 import { adjustLatency, recordTypingSpeed } from '@/core/scoring/typingSpeed'
 import { shuffle } from '@/core/scoring/quiz'
+
+interface NumberStats {
+  correct: number
+  wrong: number
+}
+
+type AllStats = Record<string, NumberStats>
 
 // New items introduced per repetition session / counted in the due badge, so a
 // first-time user isn't buried under 200 unseen items at once.
@@ -26,8 +33,6 @@ export function getStats(): AllStats {
   }
   return out
 }
-
-// ── Free functions (safe outside React) ──────────────────────────────────────
 
 // One pass over every (num × direction) item — the shared traversal behind the
 // due-count badge, the repetition queue, and the next-due lookup.
@@ -80,8 +85,6 @@ export function getNextDueMs(allNums: string[]): number | null {
   return min
 }
 
-// ── recordFull steps ──────────────────────────────────────────────────────────
-
 // Fold one answer's counts + rolling recall latency into the item record.
 function aggregateItem(
   item: ItemRecord, correct: boolean, adjustedMs: number, hintUsed: boolean, validMs: boolean,
@@ -104,34 +107,28 @@ function scheduleItem(item: ItemRecord, correct: boolean, adjustedMs: number, hi
   return { item: applySm2(item, grade), grade }
 }
 
-// ── Hook ─────────────────────────────────────────────────────────────────────
+// Record an answer: log it, update the typing-speed estimate, aggregate counts,
+// and advance the SM-2 schedule. Returns the grade (RepetitionDrill re-queues on it).
+export function recordMajorAnswer(
+  dir: Direction,
+  num: string,
+  correct: boolean,
+  ms: number,
+  answerMode: AnswerMode,
+  hintUsed = false,
+  chars = 0,
+): number {
+  const store = loadStore()
+  const adjusted = adjustLatency(ms, answerMode, chars) // remove typing time → recall time
+  const validMs = ms > 0 && ms < OUTLIER_MS
 
-export function useStats() {
-  // Record an answer: log it, update the typing-speed estimate, aggregate counts,
-  // and advance the SM-2 schedule. Returns the grade (RepetitionDrill re-queues on it).
-  const recordFull = (
-    dir: Direction,
-    num: string,
-    correct: boolean,
-    ms: number,
-    answerMode: AnswerMode,
-    hintUsed = false,
-    chars = 0,
-  ) => {
-    const store = loadStore()
-    const adjusted = adjustLatency(ms, answerMode, chars) // remove typing time → recall time
-    const validMs = ms > 0 && ms < OUTLIER_MS
+  // Timestamped per-answer log (IndexedDB) — basis for age-decay/analytics.
+  // Fire-and-forget; never blocks recording.
+  void addAttemptRaw(itemKey(dir, num), { at: Date.now(), ok: correct, ms: adjusted })
+  if (validMs && answerMode === 'typing' && correct) recordTypingSpeed(ms, chars)
 
-    // Timestamped per-answer log (IndexedDB) — basis for age-decay/analytics.
-    // Fire-and-forget; never blocks recording.
-    void addAttempt(dir, num, { at: Date.now(), ok: correct, ms: adjusted })
-    if (validMs && answerMode === 'typing' && correct) recordTypingSpeed(ms, chars)
-
-    const aggregated = aggregateItem(getItem(store, dir, num), correct, adjusted, hintUsed, validMs)
-    const { item, grade } = scheduleItem(aggregated, correct, adjusted, hintUsed)
-    saveStore(setItem(store, dir, num, item))
-    return grade
-  }
-
-  return { recordFull }
+  const aggregated = aggregateItem(getItem(store, dir, num), correct, adjusted, hintUsed, validMs)
+  const { item, grade } = scheduleItem(aggregated, correct, adjusted, hintUsed)
+  saveStore(setItem(store, dir, num, item))
+  return grade
 }
