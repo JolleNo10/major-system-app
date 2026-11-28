@@ -1,3 +1,7 @@
+# Recording attempt metadata in tests
+
+- The migration regression test passed in Vitest but failed the production typecheck because its fixture sent `evidenceKind` through the scoring store's narrower attempt type. Use `core/learning`'s `recordAttemptOrThrow` for fixtures with evidence metadata and include the typecheck when verifying new TypeScript tests.
+
 # Async UI test synchronization
 
 - A single event-loop tick is not evidence that an asynchronous `FileReader` operation and its React state update have rendered. Synchronize test helpers with the expected observable DOM state, keep the asynchronous yielding inside `act(...)`, and use a timeout only as a failure guard.

@@ -2,7 +2,7 @@
 
 Mnemonics is an offline mnemonic training suite for building, practising, and
 maintaining memory systems. It brings Major System drills, Pi memorisation,
-card-deck associations, and World Countries practice into one installable app.
+and Themed and PAO card practice into one installable app.
 
 The app is client-only: no account, backend, telemetry, or runtime network
 connection is required. Your word lists, associations, progress, and history
@@ -20,7 +20,6 @@ internet connection.
 | **Major System** | Encode and decode 00–99 number/word pairs, learn the sound key, practise due items, target weak spots, train sequences, and test your speed. |
 | **Pi** | Memorise and recite digits of π with Major System words using Memo, Recite, Anchors, and Maintain workflows. Track segment progress and create stories for difficult sections. |
 | **Deck of Cards** | Practise a 52-card deck with two association systems: Themed Deck uses one person or word per card; PAO Deck uses a Person, Action, and Object for each card, with Encode, Decode, and Deck Memo practice. |
-| **World Countries** | Learn country locations and capitals with map-based preparation, guided learning, deliberate Drill, ordered Recite, and Due review. |
 
 Multiple-choice and typing answer modes are available where they fit the
 exercise. Typing practice compensates for the expected time needed to type a
@@ -123,7 +122,6 @@ docker run -p 8080:80 mnemonics
 | `src/features/major-system/` | Major System words, sound key, and drills |
 | `src/features/pi/` | Pi Memo, Recite, Anchors, Maintain, and story workflows |
 | `src/features/cards/` | Themed and PAO card-deck workflows and editable associations |
-| `src/features/world-countries/` | Geography data, maps, learning, Drill, Recite, and Due workflows |
 
 ### Useful source files
 

@@ -11,7 +11,6 @@ export type Mode =
   | 'pi-digits'
   | 'themed-cards'
   | 'pao-cards'
-  | 'world-countries'
 
 export type AnswerMode = 'multiple-choice' | 'typing'
 

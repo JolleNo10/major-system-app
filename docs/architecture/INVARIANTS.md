@@ -10,8 +10,8 @@ architecture document.
   `src/app/` or `src/features/`.
 - `src/app/` owns application composition: provider assembly, mode
   registration, global overlays, settings, and page layout.
-- Feature-domain semantics stay with their feature. Concepts such as Country,
-  Subregion, Pi pair/segment, and PAO role do not belong in generic core code.
+- Feature-domain semantics stay with their feature. Concepts such as Pi
+  pair/segment and PAO role do not belong in generic core code.
 - A feature may depend on `core/`. Existing app-owned settings/layout contracts
   used by features are explicit integration seams, not permission to move
   feature rules into `app/` or add arbitrary feature-to-app dependencies.

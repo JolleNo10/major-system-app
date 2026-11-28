@@ -17,7 +17,7 @@ read `docs/architecture/features/PI.md`.
 ## Scope and starting points
 
 Normally remain inside `src/features/pi/` plus direct contracts. Do not inspect
-Cards or World Countries for examples.
+Cards for examples.
 
 Start with `index.ts`, `PiDrill.tsx`, and the requested workflow directory:
 `memo/`, `recite/`, `maintain/`, or `shared/`. Inspect app settings/layout,

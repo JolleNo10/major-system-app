@@ -10,11 +10,6 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     environment: 'node',
-    environmentMatchGlobs: [
-      // Tests that access localStorage directly must run under jsdom.
-      ['src/features/world-countries/**/*.test.ts', 'jsdom'],
-      ['src/features/world-countries/**/*.test.tsx', 'jsdom'],
-    ],
     setupFiles: ['./src/testSetup.ts'],
   },
 })

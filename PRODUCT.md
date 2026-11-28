@@ -14,19 +14,18 @@ Memory enthusiasts broadly — anyone learning or practicing mnemonic systems (M
 
 Mnemonics is an all-in-one mnemonic training suite. It covers the Major System
 (mapping 2-digit numbers 00–99 to phonetic keywords), Pi digit memorization,
-playing-card association drills, and World Countries geography learning in a
-single installable app that needs no account, no server, and no internet
-connection after install.
+and Themed and PAO playing-card association drills in a single installable
+app that needs no account, no server, and no internet connection after install.
 
 Success means a user can sit down, drill their weak spots, track their progress over time, and walk away faster and more accurate than before.
 
 ## Positioning
 
 The meaningful difference is breadth without complexity: Major System encoding
-and decoding, Pi memorization and recitation, Major/Themed/PAO card practice,
-and geography learning are native—no stitching together separate tools. Shared
-learning, scoring, and mnemonic infrastructure is reused where the domain
-contracts fit; feature workflows keep their own progress semantics.
+and decoding, Pi memorization and recitation, and Themed and PAO card practice
+are available in one app. The workflows share learning, scoring, and mnemonic
+infrastructure where their domain contracts fit and keep their own progress
+semantics.
 
 ## Operating Context
 
@@ -43,9 +42,6 @@ contracts fit; feature workflows keep their own progress semantics.
   run history, and per-segment stories
 - Cards: Themed Deck with an independent word list; PAO Encode/Decode/Deck
   Memo
-- World Countries: Prepare for canonical geography, order and mnemonic
-  authoring; Drill for guided Country/Capital learning and deliberate recall;
-  Recite and Due review remain separate activities
 - Answer modes: multiple-choice and typing input (with adaptive typing-speed compensation)
 - Word list is user-editable with import/export (same CSV format as shipped defaults)
 
@@ -66,8 +62,8 @@ contracts fit; feature workflows keep their own progress semantics.
 ## Evidence on Hand
 
 - Working implementation in the repository: Major System drills, shared
-  learning/scoring/mnemonic infrastructure, Pi and Cards applications, and the
-  World Countries Prepare, Drill, Recite, and Due review activities.
+  learning/scoring/mnemonic infrastructure, Pi workflows, and Themed and PAO
+  card practice.
 - `src/features/major-system/words.csv`: 100 shipped keyword defaults (00–99).
 - `src/features/cards/themed/cardWords.csv`: 52 themed card-association defaults.
 - No marketing copy, testimonials, case studies, or external brand assets exist.
@@ -75,8 +71,8 @@ contracts fit; feature workflows keep their own progress semantics.
 ## Product Principles
 
 1. **Drill what matters.** Weak-spot targeting and SM-2 scheduling mean training time concentrates on items that need it — not items the user already knows.
-2. **One suite, full system.** Major System, Pi, Cards, and World Countries in
-   one place, sharing infrastructure where their domain semantics align.
+2. **One suite, full system.** Major System, Pi, Themed Cards, and PAO Cards
+   in one place, sharing infrastructure where their domain semantics align.
 3. **Own your data.** Fully offline, no account, no telemetry. The user's word list and history are theirs alone.
 4. **Minimal friction.** Sensible defaults and direct entry into a drill — no configuration gate between intent and practice.
 5. **Durable, not trendy.** The interface recedes; the memorization work is the experience.

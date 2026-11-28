@@ -14,7 +14,7 @@ Load additional context only when triggered:
 - public exports, Major System integration, settings/layout integration →
   [SYSTEM.md](../SYSTEM.md).
 
-Do not scan Cards or World Countries for examples.
+Do not scan Cards for examples.
 
 ## Purpose
 

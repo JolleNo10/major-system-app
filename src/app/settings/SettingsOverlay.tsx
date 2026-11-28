@@ -1,41 +1,24 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { CURRENT_DATA_MODEL_VERSION } from '@/app/dataMigrations/migrationRegistry'
-import type { AnswerMode } from '@/core/types'
+import type { ReactNode } from 'react'
 import { useSettings } from '@/app/settings/SettingsContext'
 import {
   MASTERY_FACTOR_MIN, MASTERY_FACTOR_MAX, MASTERY_FACTOR_STEP, DEFAULT_SETTINGS,
   MAX_PI_DIGITS_MIN, MAX_PI_DIGITS_STEP,
   MAINTAIN_BATCH_MIN, MAINTAIN_BATCH_MAX, MAINTAIN_BATCH_STEP,
   UNMASTERED_SHARE_MIN, UNMASTERED_SHARE_MAX, UNMASTERED_SHARE_STEP,
-  WORLD_COUNTRIES_NEW_ITEMS_PER_SET_OPTIONS,
 } from '@/app/settings/settings'
 import { masteryFastMs, RECALL_SLOW_MS } from '@/core/scoring/scoring'
 import { Overlay } from '@/app/layout/Overlay'
 import { PI_PAIRS } from '@/features/pi'
 import { Switch } from '@/core/ui/Switch'
-import {
-  exportWorldCountriesData,
-  exportWorldCountriesOrder,
-  parseWorldCountriesOrder,
-  resetWorldCountriesOrder,
-  restoreWorldCountriesOrder,
-  WORLD_COUNTRIES_ENTITY_GROUP_DEFINITIONS,
-  UN_MEMBER_COUNTRY_IDS,
-} from '@/features/world-countries'
-import type { WorldCountriesOrderBackup } from '@/features/world-countries'
 import type { PwaUpdate } from '@/app/settings/usePwaUpdate'
 
 interface Props {
   onClose: () => void
   pwa: PwaUpdate
-  answerMode: AnswerMode
 }
 
-export function SettingsOverlay({ onClose, pwa, answerMode }: Props) {
+export function SettingsOverlay({ onClose, pwa }: Props) {
   const { settings, update } = useSettings()
-  const [orderState, setOrderState] = useState<GeographyOrderState>({ kind: 'idle' })
-  const [transferState, setTransferState] = useState<'idle' | 'exporting' | 'error'>('idle')
-  const orderFileInputRef = useRef<HTMLInputElement>(null)
 
   const factor = settings.masteryLatencyFactor
   const share = settings.sessionUnmasteredShare
@@ -54,76 +37,6 @@ export function SettingsOverlay({ onClose, pwa, answerMode }: Props) {
     : pwa.needRefresh
       ? 'Update ready'
       : 'Up to date'
-
-  const exportCompleteData = async () => {
-    setTransferState('exporting')
-    const exportedAt = new Date()
-    try {
-      const blob = await exportWorldCountriesData(CURRENT_DATA_MODEL_VERSION, {
-        worldCountriesIncludedEntityGroups: settings.worldCountriesIncludedEntityGroups,
-        worldCountriesFuzzyAnswerMatching: settings.worldCountriesFuzzyAnswerMatching,
-        worldCountriesNewItemsPerSet: settings.worldCountriesNewItemsPerSet,
-        offlineMode: settings.offlineMode,
-        answerMode,
-      }, exportedAt)
-      downloadBlob(blob, `world-countries-full-${formatLocalDate(exportedAt)}.json`)
-      setTransferState('idle')
-    } catch {
-      setTransferState('error')
-    }
-  }
-
-  const exportOrder = () => {
-    try {
-      downloadBlob(exportWorldCountriesOrder(), `world-countries-order-${formatLocalDate(new Date())}.json`)
-      setOrderState({ kind: 'success', message: 'Geography order exported' })
-    } catch {
-      setOrderState({ kind: 'error', message: 'Geography order could not be exported.' })
-    }
-  }
-
-  const selectOrderFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0]
-    event.currentTarget.value = ''
-    if (!file) return
-    setOrderState({ kind: 'reading' })
-    void readFileAsText(file).then(text => {
-      try {
-        setOrderState({ kind: 'confirm', payload: parseWorldCountriesOrder(text) })
-      } catch (error) {
-        setOrderState({ kind: 'error', message: getOrderParseErrorMessage(error) })
-      }
-    }).catch(() => {
-      setOrderState({ kind: 'error', message: 'The selected file could not be read.' })
-    })
-  }
-
-  const confirmOrderImport = () => {
-    if (orderState.kind !== 'confirm') return
-    setOrderState({ kind: 'importing' })
-    try {
-      restoreWorldCountriesOrder(orderState.payload)
-      setOrderState({ kind: 'success', message: 'Geography order imported' })
-    } catch {
-      setOrderState({ kind: 'error', message: 'Geography order could not be saved. Please verify the current order.' })
-    }
-  }
-
-  const confirmOrderReset = () => {
-    if (orderState.kind !== 'reset-confirm') return
-    setOrderState({ kind: 'importing' })
-    try {
-      resetWorldCountriesOrder()
-      setOrderState({ kind: 'success', message: 'Geography order reset' })
-    } catch {
-      setOrderState({ kind: 'error', message: 'Geography order could not be reset. Please verify the current order.' })
-    }
-  }
-
-  const orderActionsDisabled = orderState.kind === 'reading'
-    || orderState.kind === 'confirm'
-    || orderState.kind === 'importing'
-    || orderState.kind === 'reset-confirm'
 
   return (
     <Overlay
@@ -291,211 +204,6 @@ export function SettingsOverlay({ onClose, pwa, answerMode }: Props) {
           </section>
           </SettingsGroup>
 
-          <SettingsGroup label="World Countries">
-          <section>
-            <h3 className="font-semibold text-zinc-100">Primary Country set</h3>
-            <p className="mt-1 text-sm text-zinc-500">UN Member States ({UN_MEMBER_COUNTRY_IDS.length}) are always included. Add optional geopolitical groups below.</p>
-            <div className="mt-4 space-y-3">
-              {WORLD_COUNTRIES_ENTITY_GROUP_DEFINITIONS.map(group => {
-                const checked = settings.worldCountriesIncludedEntityGroups.includes(group.id)
-                return (
-                  <div key={group.id} className="flex items-start justify-between gap-4 rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-                    <div className="min-w-0">
-                      <h4 className="text-sm font-semibold text-zinc-200">{group.label}</h4>
-                      <p className="mt-1 text-xs leading-relaxed text-zinc-500">{group.description}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <div className="group relative">
-                        <span
-                          tabIndex={0}
-                          className="flex h-8 w-8 cursor-help items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
-                          aria-label={`Show entities in ${group.label}`}
-                          aria-describedby={`world-countries-${group.id}-members`}
-                          title={`Show entities in ${group.label}`}
-                        >
-                          <span aria-hidden="true" className="text-base">ⓘ</span>
-                        </span>
-                        <div
-                          id={`world-countries-${group.id}-members`}
-                          role="tooltip"
-                          className="pointer-events-none invisible absolute right-0 top-10 z-20 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-left opacity-0 shadow-xl transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100"
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Included entities</p>
-                            <span className="text-xs tabular-nums text-cyan-300">{group.members.length}</span>
-                          </div>
-                          <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto pr-1 text-xs leading-5 text-zinc-300">
-                            {group.members.map(member => <li key={member}>{member}</li>)}
-                          </ul>
-                        </div>
-                      </div>
-                      <Switch
-                        checked={checked}
-                        onChange={enabled => update({
-                          worldCountriesIncludedEntityGroups: enabled
-                            ? [...settings.worldCountriesIncludedEntityGroups, group.id]
-                            : settings.worldCountriesIncludedEntityGroups.filter(id => id !== group.id),
-                        })}
-                        label={`Include ${group.label}`}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-
-          <section>
-            <div className="flex items-center justify-between gap-4 mb-1">
-              <h3 className="font-semibold text-zinc-100">Fuzzy answer matching</h3>
-              <Switch
-                checked={settings.worldCountriesFuzzyAnswerMatching}
-                onChange={value => update({ worldCountriesFuzzyAnswerMatching: value })}
-                label="World Countries fuzzy answer matching"
-              />
-            </div>
-            <p className="text-sm text-zinc-500">
-              Accept a small spelling error in typed country and capital answers only when it is unambiguous.
-            </p>
-          </section>
-
-          <section>
-            <h3 className="font-semibold text-zinc-100">New items per set</h3>
-            <p className="text-sm text-zinc-500 mb-4">
-              Maximum number of new items introduced together during Learn Countries or Learn Capitals.
-              The value is captured when a multi-Subregion Learning run starts.
-            </p>
-            <div className="grid grid-cols-4 gap-2" role="group" aria-label="New items per set">
-              {WORLD_COUNTRIES_NEW_ITEMS_PER_SET_OPTIONS.map(option => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={settings.worldCountriesNewItemsPerSet === option}
-                  onClick={() => update({ worldCountriesNewItemsPerSet: option })}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${settings.worldCountriesNewItemsPerSet === option ? 'border-cyan-500 bg-cyan-500/15 text-cyan-200' : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-cyan-700 hover:text-zinc-200'}`}
-                >
-                  {option === 'all' ? 'All' : option}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section>
-            <h3 className="font-semibold text-zinc-100">Transfer World Countries data</h3>
-            <p className="mt-1 text-sm text-zinc-500">
-              Export your learning history, mnemonics, custom ordering and preferences.
-            </p>
-            <button
-              type="button"
-              onClick={exportCompleteData}
-              disabled={transferState === 'exporting'}
-              className="mt-4 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm font-semibold text-zinc-300 transition-colors hover:border-cyan-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {transferState === 'exporting' ? 'Exporting complete data...' : 'Export complete data'}
-            </button>
-            {transferState === 'error' && (
-              <p role="alert" className="mt-2 text-sm text-red-300">
-                World Countries data could not be exported. Please try again.
-              </p>
-            )}
-          </section>
-
-          <section>
-            <h3 className="font-semibold text-zinc-100">Geography order</h3>
-            <p className="mt-1 text-sm text-zinc-500">
-              Back up or restore your custom Continent, Subregion and Country order.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={exportOrder}
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm font-semibold text-zinc-300 transition-colors hover:border-cyan-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Export order
-              </button>
-              <button
-                type="button"
-                onClick={() => orderFileInputRef.current?.click()}
-                disabled={orderActionsDisabled}
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm font-semibold text-zinc-300 transition-colors hover:border-cyan-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Import order
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrderState({ kind: 'reset-confirm' })}
-                disabled={orderActionsDisabled}
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm font-semibold text-zinc-300 transition-colors hover:border-amber-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Reset Geography order
-              </button>
-              <input
-                ref={orderFileInputRef}
-                type="file"
-                accept=".json,application/json"
-                onChange={selectOrderFile}
-                className="sr-only"
-                aria-label="Import World Countries order backup"
-              />
-            </div>
-
-            {orderState.kind === 'confirm' && (
-              <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4" role="group" aria-labelledby="geography-order-confirm-heading">
-                <h4 id="geography-order-confirm-heading" className="font-semibold text-amber-100">Import geography order?</h4>
-                <p className="mt-2 text-sm leading-relaxed text-amber-100/80">
-                  This replaces your current Continent, Subregion and Country ordering.
-                  Learning progress, Drill progress, Recite results, mnemonics, settings and Country-set selection are not changed.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setOrderState({ kind: 'idle' })}
-                    className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm font-semibold text-zinc-300 hover:border-zinc-500 hover:text-zinc-100"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={confirmOrderImport}
-                    className="rounded-lg bg-cyan-600 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-500"
-                  >
-                    Import order
-                  </button>
-                </div>
-              </div>
-            )}
-            {orderState.kind === 'reset-confirm' && (
-              <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4" role="group" aria-labelledby="geography-order-reset-heading">
-                <h4 id="geography-order-reset-heading" className="font-semibold text-amber-100">Reset Geography order?</h4>
-                <p className="mt-2 text-sm leading-relaxed text-amber-100/80">
-                  This removes all custom World, Continent, Subregion and Country ordering and restores the canonical defaults.
-                  Learning progress, Drill progress, Recite results and mnemonics are not changed.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setOrderState({ kind: 'idle' })}
-                    className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm font-semibold text-zinc-300 hover:border-zinc-500 hover:text-zinc-100"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={confirmOrderReset}
-                    className="rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-500"
-                  >
-                    Reset Geography order
-                  </button>
-                </div>
-              </div>
-            )}
-            {orderState.kind === 'reading' && <p className="mt-3 text-sm text-zinc-400" role="status">Reading backup…</p>}
-            {orderState.kind === 'importing' && <p className="mt-3 text-sm text-zinc-400" role="status">Importing order…</p>}
-            {orderState.kind === 'success' && <p className="mt-3 text-sm text-green-300" role="status">{orderState.message}</p>}
-            {orderState.kind === 'error' && <p className="mt-3 text-sm text-red-300" role="alert">{orderState.message}</p>}
-          </section>
-          </SettingsGroup>
-
           <SettingsGroup label="App">
           <section>
             <div className="flex items-center justify-between gap-4 mb-1">
@@ -549,45 +257,6 @@ export function SettingsOverlay({ onClose, pwa, answerMode }: Props) {
           </SettingsGroup>
     </Overlay>
   )
-}
-
-type GeographyOrderState =
-  | { kind: 'idle' }
-  | { kind: 'reading' }
-  | { kind: 'confirm'; payload: WorldCountriesOrderBackup }
-  | { kind: 'reset-confirm' }
-  | { kind: 'importing' }
-  | { kind: 'success'; message: string }
-  | { kind: 'error'; message: string }
-
-function readFileAsText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result ?? ''))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(file)
-  })
-}
-
-function getOrderParseErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message.includes('JSON')) return 'Could not read the selected file as JSON.'
-  return 'The selected file is not a supported World Countries order backup.'
-}
-
-function formatLocalDate(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.append(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
 }
 
 function SettingsGroup({ label, children }: { label: string; children: ReactNode }) {

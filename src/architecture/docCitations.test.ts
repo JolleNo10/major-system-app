@@ -25,8 +25,14 @@ describe('current-state documentation citations', () => {
 
     expect(docs).toContain('docs/architecture/SYSTEM.md')
     expect(docs).toContain('docs/architecture/INVARIANTS.md')
-    expect(docs).toContain('docs/architecture/features/WORLD_COUNTRIES.md')
-    expect(docs).toContain('src/features/world-countries/AGENTS.md')
+    expect(docs).toEqual(expect.arrayContaining([
+      'docs/architecture/features/MAJOR_SYSTEM.md',
+      'docs/architecture/features/PI.md',
+      'docs/architecture/features/CARDS.md',
+      'src/features/major-system/AGENTS.md',
+      'src/features/pi/AGENTS.md',
+      'src/features/cards/AGENTS.md',
+    ]))
     expect(docs.filter(doc => doc.startsWith(archiveRoot))).toEqual([])
   })
 
@@ -39,7 +45,7 @@ describe('current-state documentation citations', () => {
     const markdown = [
       'The store lives in `src/core/scoring/attemptStore.ts` and the feature owns `src/features/pi/`.',
       'Prose mentioning src/core/storage.ts without backticks is not a citation.',
-      'Neither is `useMnemonic` or `@/features/world-countries`.',
+      'Neither is `useMnemonic` or `@/features/cards`.',
     ].join('\n')
 
     expect(extractDocCitations({ path: 'docs/architecture/CORE.md', markdown })).toEqual([

@@ -12,16 +12,16 @@ describe('documented dependency boundaries', () => {
     const files: DependencySourceFile[] = [
       { path: 'src/core/storage.ts', source: "import { x } from '@/app/settings/settings'" },
       { path: 'src/core/reader.ts', source: "import { x } from '@/features/cards'" },
-      { path: 'src/features/world-countries/a.ts', source: "import { x } from '@/features/pi'" },
+      { path: 'src/features/cards/a.ts', source: "import { x } from '@/features/pi'" },
       { path: 'src/features/pi/allowed.ts', source: "import { x } from '@/features/major-system'" },
       { path: 'src/features/pi/private.ts', source: "import { x } from '@/features/major-system/words'" },
-      { path: 'src/features/world-countries/settings.ts', source: "import { x } from '@/app/settings/SettingsContext'" },
+      { path: 'src/features/cards/settings.ts', source: "import { x } from '@/app/settings/SettingsContext'" },
     ]
 
     expect(findDependencyViolations(files)).toEqual([
       expect.objectContaining({ source: 'src/core/storage.ts', kind: 'core-to-app' }),
       expect.objectContaining({ source: 'src/core/reader.ts', kind: 'core-to-feature' }),
-      expect.objectContaining({ source: 'src/features/world-countries/a.ts', kind: 'feature-to-sibling' }),
+      expect.objectContaining({ source: 'src/features/cards/a.ts', kind: 'feature-to-sibling' }),
       expect.objectContaining({ source: 'src/features/pi/private.ts', kind: 'feature-to-sibling' }),
     ])
   })

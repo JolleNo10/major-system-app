@@ -10,7 +10,6 @@ next document required by the task:
 | Shared behavior or `src/core/` placement | [CORE.md](CORE.md) |
 | Persisted state, schemas, migrations, backup/import/export | [PERSISTENCE.md](PERSISTENCE.md) |
 | Pi | [features/PI.md](features/PI.md) |
-| World Countries | [features/WORLD_COUNTRIES.md](features/WORLD_COUNTRIES.md) |
 | Major System | [features/MAJOR_SYSTEM.md](features/MAJOR_SYSTEM.md) |
 | Cards, Themed Cards, or PAO | [features/CARDS.md](features/CARDS.md) |
 | A global rule itself | [INVARIANTS.md](INVARIANTS.md) |
@@ -27,9 +26,9 @@ the working agreement and `INVARIANTS.md` for the global rules.
 
 Mnemonics is a client-only React 19 and TypeScript single-page application
 built by Vite. There is no backend or router. Browser localStorage and
-IndexedDB hold user state; bundled TypeScript, CSV, and SVG files supply
-reference content. `src/app/main.tsx` mounts providers and `src/app/App.tsx`
-selects a mode from `src/app/modes.tsx`.
+IndexedDB hold user state. Bundled TypeScript and CSV files supply reference
+content. `src/app/main.tsx` mounts providers and `src/app/App.tsx` selects a mode
+from `src/app/modes.tsx`.
 
 ## Top-level ownership
 
@@ -46,7 +45,7 @@ normal providers and feature composition. Normal application code mounts only
 after the persisted logical model reaches `CURRENT_DATA_MODEL_VERSION`.
 Registry entries may call feature-owned converters through feature root
 barrels; conversion semantics remain in their owning features. Future Pi,
-Major System, Cards/PAO, World Countries, or cross-feature conversions extend
+Major System, Cards/PAO, or cross-feature conversions extend
 this same registry rather than introducing parallel migration lifecycles.
 Per-feature startup gates and version flags were rejected because they duplicate
 orchestration, allow mixed logical models in one running app, and repeat costly
@@ -117,7 +116,10 @@ the ownership boundary here and in the affected feature document.
 | `major-system/` | Sound-key and 00–99 word training | `@/features/major-system` |
 | `pi/` | Memo, Recite, Anchors, and Maintain workflows for Pi | `@/features/pi` |
 | `cards/` | Themed and PAO card systems | `@/features/cards` |
-| `world-countries/` | Geography data, maps, mnemonics, learning, and workflows | `@/features/world-countries` |
+
+World Countries now belongs to a separate application. Keeping a disabled
+geography mode in Memo would leave its runtime and workflows in two products.
+See [PERSISTENCE.md](PERSISTENCE.md) for historical data retention.
 
 External consumers import a feature through its barrel. Internal code imports
 directly from the owning module. Keep barrels small and add exports only for a

@@ -21,8 +21,8 @@ A module belongs in `core/` only when all of these are true:
 4. it does not depend on `app/` or `features/`.
 
 Code that merely looks reusable stays with its owning feature until a real
-shared contract exists. Country, Capital, Subregion, Pi pair/segment, and
-PAO-specific concepts must not leak into `core/`.
+shared contract exists. Pi pair/segment and PAO-specific concepts must not leak
+into `core/`.
 
 ## Ownership
 
@@ -75,9 +75,7 @@ PAO-specific concepts must not leak into `core/`.
   `scoring/`; feature-specific eligibility, batching, and completion rules stay
   in the feature caller.
 - No generic spaced-repetition abstraction is added to `scoring/` until a
-  concrete cross-feature contract exists. World Countries derives its review
-  spacing from retained raw attempts inside the feature on purpose; one
-  feature needing an interval ladder is not a shared contract.
+  concrete cross-feature contract exists.
 - A reusable UI component accepts data and callbacks. It must not import a
   feature store or encode workflow policy.
 - `safeSet`/`safeRemove` make localStorage failure non-fatal. User-authored
@@ -108,10 +106,9 @@ owner.
 - Scope progress is derived from atomic item evidence rather than separate
   scope attempts.
 - The shared learning layer preserves evidence metadata without interpreting
-  feature concepts such as Country, Capital, activity provenance, or
-  feature-specific mastery. The shared `Attempt` contract may carry optional
-  opaque `attemptType?: string` metadata; feature-specific attempt types stay
-  in the owning feature.
+  feature-specific activity provenance or mastery. The shared `Attempt`
+  contract can carry optional opaque `attemptType?: string` metadata.
+  Feature-specific attempt types stay in the owning feature.
 - Shared mnemonic records have generic fields; feature-specific metadata may
   pass through but is interpreted only by feature adapters.
 - Existing shared APIs are expanded only for a concrete cross-feature need.

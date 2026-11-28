@@ -65,7 +65,16 @@ function AppHarness() {
   )
 }
 
-describe('ModeSelector card application grouping', () => {
+describe('ModeSelector application grouping', () => {
+  it('keeps Pi accessible and omits World Countries from the front page', () => {
+    const onSelectMode = vi.fn()
+    mount(createElement(SelectorHarness, { onSelectMode }))
+
+    expect(document.body.textContent).not.toContain('World Countries')
+    act(() => findButton('Pi').click())
+    expect(onSelectMode).toHaveBeenCalledWith('pi-digits')
+  })
+
   it('shows a Deck of Cards hub instead of its child decks on the front page', () => {
     mount(createElement(SelectorHarness, { onSelectMode: vi.fn() }))
 
@@ -114,12 +123,9 @@ describe('ModeSelector card application grouping', () => {
 
   it('selects the existing Themed and PAO mode IDs from the submenu', () => {
     const onSelectMode = vi.fn()
-    mount(createElement(ModeSelector, {
-      onSelectMode,
-      section: 'cards',
-      onSectionChange: vi.fn(),
-    }))
+    mount(createElement(SelectorHarness, { onSelectMode }))
 
+    act(() => findButton('Deck of Cards').click())
     act(() => findButton('Themed Deck').click())
     expect(onSelectMode).toHaveBeenLastCalledWith('themed-cards')
 

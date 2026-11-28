@@ -1,83 +1,81 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { findRuntimeWorldCountriesImports } from '@/architecture/dependencyRules'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings'
 
-describe('default settings', () => {
-  afterEach(() => localStorage.clear())
+const settingsKey = 'major-settings'
+const legacyPairsKey = 'major-pi-answer-size'
 
-  it('enables fuzzy World Countries answer matching by default', () => {
-    expect(DEFAULT_SETTINGS.worldCountriesFuzzyAnswerMatching).toBe(true)
-  })
+afterEach(() => {
+  localStorage.removeItem(settingsKey)
+  localStorage.removeItem(legacyPairsKey)
+})
 
-  it('defaults to three new World Countries items per Set', () => {
-    expect(DEFAULT_SETTINGS.worldCountriesNewItemsPerSet).toBe(3)
-  })
-
-  it('normalizes malformed or legacy World Countries Set-size values', () => {
-    localStorage.setItem('major-settings', JSON.stringify({ worldCountriesNewItemsPerSet: 7 }))
-    expect(loadSettings().worldCountriesNewItemsPerSet).toBe(3)
-    localStorage.setItem('major-settings', JSON.stringify({ worldCountriesNewItemsPerSet: 'all' }))
-    expect(loadSettings().worldCountriesNewItemsPerSet).toBe('all')
-  })
-
-  it('omits the removed location-target field when saving the canonical shape', () => {
-    localStorage.setItem('major-settings', JSON.stringify({ worldCountriesLocationCleanTargetMinimum: 10 }))
-    saveSettings(loadSettings())
-    expect(JSON.parse(localStorage.getItem('major-settings') ?? '{}')).not.toHaveProperty('worldCountriesLocationCleanTargetMinimum')
-  })
-
-  it('defaults World Countries to the UN Member State set', () => {
-    expect(DEFAULT_SETTINGS.worldCountriesIncludedEntityGroups).toEqual([])
-  })
-
-  it('normalizes persisted country-set structure without validating feature-owned IDs', () => {
-    localStorage.setItem('major-settings', JSON.stringify({
+describe('Memo settings persistence', () => {
+  it('keeps retired geography settings out of active settings and preserves their stored values on save', () => {
+    const retiredSettings = {
+      worldCountriesFuzzyAnswerMatching: false,
+      worldCountriesNewItemsPerSet: null,
       worldCountriesIncludedEntityGroups: ['territories', 'territories', 'unknown'],
-    }))
-    expect(loadSettings().worldCountriesIncludedEntityGroups).toEqual(['territories', 'unknown'])
+    }
+    localStorage.setItem(settingsKey, JSON.stringify({ ...retiredSettings, maxPiDigits: 400 }))
 
-    localStorage.setItem('major-settings', JSON.stringify({
-      worldCountriesIncludedEntityGroups: 'territories',
-    }))
-    expect(loadSettings().worldCountriesIncludedEntityGroups).toEqual([])
+    const active = loadSettings()
+    expect(active).toEqual({ ...DEFAULT_SETTINGS, maxPiDigits: 400 })
+    for (const key of Object.keys(retiredSettings)) {
+      expect(active).not.toHaveProperty(key)
+      expect(DEFAULT_SETTINGS).not.toHaveProperty(key)
+    }
+
+    // Carry forward the latest saved copy even when the active settings were loaded earlier.
+    const latestRetiredSettings = { ...retiredSettings, worldCountriesFuzzyAnswerMatching: true }
+    localStorage.setItem(settingsKey, JSON.stringify(latestRetiredSettings))
+    saveSettings({ ...active, masteryLatencyFactor: 1.8 })
+
+    expect(JSON.parse(localStorage.getItem(settingsKey)!)).toEqual({
+      ...active,
+      masteryLatencyFactor: 1.8,
+      ...latestRetiredSettings,
+    })
   })
 
-  it('keeps low-level settings persistence independent of the World Countries runtime tree', () => {
-    const sourcePath = 'src/app/settings/settings.ts'
-    const source = readFileSync(resolve(process.cwd(), sourcePath), 'utf8')
-    expect(findRuntimeWorldCountriesImports(sourcePath, source)).toEqual([])
+  it('carries forward only retired properties that already exist', () => {
+    localStorage.setItem(settingsKey, JSON.stringify({
+      worldCountriesFuzzyAnswerMatching: false,
+      worldCountriesLocationCleanTargetMinimum: 10,
+    }))
+
+    saveSettings(loadSettings())
+
+    expect(JSON.parse(localStorage.getItem(settingsKey)!)).toEqual({
+      ...DEFAULT_SETTINGS,
+      worldCountriesFuzzyAnswerMatching: false,
+    })
   })
 
-  it('rejects World Countries runtime imports regardless of alias or relative spelling', () => {
-    const sourcePath = 'src/app/settings/settings.ts'
+  it('round-trips current Major System, Pi and shared settings', () => {
+    const settings = {
+      masteryLatencyFactor: 2,
+      sessionUnmasteredShare: 0.75,
+      maxPiDigits: 600,
+      piPairsPerAnswer: 10 as const,
+      piMaintainBatchSegs: 3,
+      offlineMode: true,
+    }
 
-    expect(findRuntimeWorldCountriesImports(
-      sourcePath,
-      "import type { WorldCountriesEntityGroupId } from '@/features/world-countries'",
-    )).toEqual([])
-    expect(findRuntimeWorldCountriesImports(
-      sourcePath,
-      "import { normalizeWorldCountriesIncludedEntityGroups } from '@/features/world-countries'",
-    )).toHaveLength(1)
-    expect(findRuntimeWorldCountriesImports(
-      sourcePath,
-      "import { normalizeWorldCountriesIncludedEntityGroups } from '../../features/world-countries'",
-    )).toHaveLength(1)
-    expect(findRuntimeWorldCountriesImports(
-      sourcePath,
-      "import { normalizeWorldCountriesIncludedEntityGroups } from '@/features/world-countries/geography/countrySet'",
-    )).toHaveLength(1)
-    expect(findRuntimeWorldCountriesImports(
-      sourcePath,
-      "import { normalizeWorldCountriesIncludedEntityGroups } from '../../features/world-countries/geography/countrySet'",
-    )).toHaveLength(1)
-    expect(findRuntimeWorldCountriesImports(
-      sourcePath,
-      "import type { WorldCountriesEntityGroupId } from '../../features/world-countries/geography/countrySet'",
-    )).toHaveLength(1)
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+    saveSettings(settings)
+    expect(JSON.parse(localStorage.getItem(settingsKey)!)).toEqual(settings)
+    expect(loadSettings()).toEqual(settings)
+  })
+
+  it('honors the legacy Pi answer size until an active preference is saved', () => {
+    localStorage.setItem(legacyPairsKey, '10')
+
+    expect(loadSettings().piPairsPerAnswer).toBe(10)
+    saveSettings({ ...loadSettings(), piPairsPerAnswer: 1 })
+
+    expect(loadSettings().piPairsPerAnswer).toBe(1)
+    expect(localStorage.getItem(legacyPairsKey)).toBe('10')
   })
 })

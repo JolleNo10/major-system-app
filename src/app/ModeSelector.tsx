@@ -1,4 +1,3 @@
-import { Fragment } from 'react'
 import type { Mode } from '@/core/types'
 import { MODE_ENTRIES, type DrillMode, type ModeDef } from '@/app/modes'
 import { getStats, getDueCount } from '@/core/scoring/useStats'
@@ -209,13 +208,9 @@ export function ModeSelector({ onSelectMode, section, onSectionChange }: Props) 
         <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Applications</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {APPLICATION_MODES.map(([id, def]) => (
-            <Fragment key={id}>
-              {id === 'world-countries' && (
-                <CardDeckButton onSelect={() => onSectionChange('cards')} />
-              )}
-              <ModeButton id={id} def={def} subtitleColor="text-cyan-400" onSelect={onSelectMode} />
-            </Fragment>
+            <ModeButton key={id} id={id} def={def} subtitleColor="text-cyan-400" onSelect={onSelectMode} />
           ))}
+          <CardDeckButton onSelect={() => onSectionChange('cards')} />
         </div>
       </div>
     </div>

@@ -1,10 +1,6 @@
 // User-adjustable settings (localStorage).
 
 import { readJSON, readString, safeSet } from '@/core/storage'
-import type {
-  LearningSetMaximum,
-  WorldCountriesEntityGroupId,
-} from '@/features/world-countries'
 
 export interface Settings {
   // Multiplier on RECALL_FAST_MS for the mastery "fast enough" bar. 1 = strict
@@ -27,13 +23,6 @@ export interface Settings {
   // the tuned baseline need weights; 0 flattens them (even exposure); 1 sharpens the
   // focus on weak items. Feeds roundScheduler.makeRoundConfig.
   sessionUnmasteredShare: number
-  // When enabled, World Countries typed answers may accept an unambiguous
-  // small spelling error after basic normalization has failed.
-  worldCountriesFuzzyAnswerMatching: boolean
-  // Maximum number of new items introduced in each World Countries Learning Set.
-  worldCountriesNewItemsPerSet: LearningSetMaximum
-  // Optional canonical geopolitical groups added to the default UN Member State set.
-  worldCountriesIncludedEntityGroups: WorldCountriesEntityGroupId[]
 }
 
 const KEY = 'major-settings'
@@ -46,9 +35,6 @@ export const DEFAULT_SETTINGS: Settings = {
   piPairsPerAnswer: 1,
   piMaintainBatchSegs: 5, // 5 segments = 100 digits per maintenance batch
   sessionUnmasteredShare: 0.5, // even split between unmastered and mastered pools
-  worldCountriesFuzzyAnswerMatching: true,
-  worldCountriesNewItemsPerSet: 3,
-  worldCountriesIncludedEntityGroups: [],
 }
 
 export const UNMASTERED_SHARE_MIN = 0
@@ -66,39 +52,36 @@ export const MASTERY_FACTOR_STEP = 0.1
 export const MAX_PI_DIGITS_MIN  = 20
 export const MAX_PI_DIGITS_STEP = 20
 
-export const WORLD_COUNTRIES_NEW_ITEMS_PER_SET_OPTIONS: LearningSetMaximum[] = [3, 4, 5, 'all']
-
-function normalizeWorldCountriesNewItemsPerSet(value: unknown): LearningSetMaximum {
-  return WORLD_COUNTRIES_NEW_ITEMS_PER_SET_OPTIONS.includes(value as LearningSetMaximum)
-    ? value as LearningSetMaximum
-    : DEFAULT_SETTINGS.worldCountriesNewItemsPerSet
-}
-
-// Keep persistence normalization structural; World Countries validates these IDs at its domain boundary.
-function normalizePersistedEntityGroupIds(value: unknown): WorldCountriesEntityGroupId[] {
-  if (!Array.isArray(value)) return []
-  return [...new Set(value.filter((candidate): candidate is WorldCountriesEntityGroupId => typeof candidate === 'string'))]
-}
-
 export function loadSettings(): Settings {
-  const storedWithLegacy = readJSON<Partial<Settings> & { worldCountriesLocationCleanTargetMinimum?: unknown }>(KEY, {})
-  const { worldCountriesLocationCleanTargetMinimum: _ignoredLegacyLocationTarget, ...stored } = storedWithLegacy
-  const merged: Settings = {
-    ...DEFAULT_SETTINGS,
-    ...stored,
-    worldCountriesNewItemsPerSet: normalizeWorldCountriesNewItemsPerSet(stored.worldCountriesNewItemsPerSet),
-    worldCountriesIncludedEntityGroups: normalizePersistedEntityGroupIds(
-      stored.worldCountriesIncludedEntityGroups,
-    ),
+  const {
+    masteryLatencyFactor = DEFAULT_SETTINGS.masteryLatencyFactor,
+    maxPiDigits = DEFAULT_SETTINGS.maxPiDigits,
+    offlineMode = DEFAULT_SETTINGS.offlineMode,
+    // Pairs per answer used to live in its own localStorage key.
+    piPairsPerAnswer = readString(LEGACY_PAIRS_KEY) === '10' ? 10 : DEFAULT_SETTINGS.piPairsPerAnswer,
+    piMaintainBatchSegs = DEFAULT_SETTINGS.piMaintainBatchSegs,
+    sessionUnmasteredShare = DEFAULT_SETTINGS.sessionUnmasteredShare,
+  } = readJSON<Partial<Settings> | null>(KEY, null) ?? {}
+
+  return {
+    masteryLatencyFactor,
+    maxPiDigits,
+    offlineMode,
+    piPairsPerAnswer,
+    piMaintainBatchSegs,
+    sessionUnmasteredShare,
   }
-  // One-time migration: pairs-per-answer used to live in its own localStorage key.
-  if (stored.piPairsPerAnswer === undefined && readString(LEGACY_PAIRS_KEY) === '10') {
-    merged.piPairsPerAnswer = 10
-  }
-  return merged
 }
 
 export function saveSettings(s: Settings): void {
+  // Keep existing geography preferences opaque for recovery with an older release.
+  // Absent values stay undefined and are omitted by JSON.stringify.
+  const {
+    worldCountriesFuzzyAnswerMatching,
+    worldCountriesNewItemsPerSet,
+    worldCountriesIncludedEntityGroups,
+  } = readJSON<Record<string, unknown> | null>(KEY, null) ?? {}
+
   safeSet(KEY, JSON.stringify({
     masteryLatencyFactor: s.masteryLatencyFactor,
     maxPiDigits: s.maxPiDigits,
@@ -106,10 +89,8 @@ export function saveSettings(s: Settings): void {
     piPairsPerAnswer: s.piPairsPerAnswer,
     piMaintainBatchSegs: s.piMaintainBatchSegs,
     sessionUnmasteredShare: s.sessionUnmasteredShare,
-    worldCountriesFuzzyAnswerMatching: s.worldCountriesFuzzyAnswerMatching,
-    worldCountriesNewItemsPerSet: normalizeWorldCountriesNewItemsPerSet(s.worldCountriesNewItemsPerSet),
-    worldCountriesIncludedEntityGroups: normalizePersistedEntityGroupIds(
-      s.worldCountriesIncludedEntityGroups,
-    ),
+    worldCountriesFuzzyAnswerMatching,
+    worldCountriesNewItemsPerSet,
+    worldCountriesIncludedEntityGroups,
   }))
 }
