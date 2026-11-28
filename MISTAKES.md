@@ -212,3 +212,12 @@ needs conversion.
   declares an ES2020 library baseline.
 - **Prevention:** Use the existing Promise constructor pattern for deferred
   test results and verify new tests with the project typecheck.
+
+# Pi story compatibility at storage boundaries
+
+- **What happened:** The first consolidation hid readable legacy data after a
+  canonical read failure and accepted backup IDs that could collide as numbers.
+- **Root cause:** Shared error handling erased independent read fallbacks.
+  Integer validation allowed values outside JavaScript's safe integer range.
+- **Prevention:** Test one-store read failures alongside strict backup failure.
+  Validate numeric identities before merging records or writing imports.

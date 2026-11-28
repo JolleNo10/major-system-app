@@ -3,7 +3,7 @@
 ## Agent loading
 
 Load this document before modifying `src/core/`, extracting behavior from a
-feature, or changing a shared mnemonic, scoring, storage, or UI contract. Also
+feature, or changing a shared scoring, storage, or UI contract. Also
 load:
 
 - [PERSISTENCE.md](PERSISTENCE.md) for persisted evidence, IndexedDB, storage
@@ -26,9 +26,6 @@ into `core/`.
 
 ## Ownership
 
-- `mnemonics/` owns generic text-plus-image records, image processing, hooks,
-  persistence access, and generic JSON encoding. Feature adapters own target
-  namespaces, validation, feature metadata, and backup envelopes.
 - `scoring/` owns the shared Major/Pi scoring and attempt-evidence
   infrastructure: per-item SM-2 state, attempt logging, timing adjustment,
   round scheduling, statistics, related hooks, and fixed attempt-history
@@ -51,9 +48,6 @@ into `core/`.
 - Feature milestones, workflow phases, progress, and instructional policy stay
   in their owning features. Shared attempt records preserve arbitrary metadata
   without interpreting feature-specific or retired fields.
-- `getMnemonicsOrThrow` uses the shared IndexedDB connection and propagates
-  unavailable storage and read failures. `getMnemonics` remains best-effort
-  and returns an empty list on failure.
 - Memo uses its established scoring infrastructure and feature-owned progress
   models. A parallel generic learning framework was rejected because the
   remaining workflows have no consumers for it and already own their learning
@@ -71,16 +65,14 @@ Unless stated otherwise, arrows mean dependency:
 
 ```mermaid
 flowchart TD
-    Feature["Feature semantics and adapters"] --> Mnemonics["core/mnemonics"]
-    Feature --> Scoring["core/scoring"]
+    Feature["Feature semantics and adapters"] --> Scoring["core/scoring"]
     Feature --> UI["core/ui"]
-    Mnemonics --> AttemptStore["scoring/attemptStore"]
     Scoring --> AttemptStore
     Scoring --> Storage["core/storage"]
 ```
 
-The mnemonic and scoring dependencies on `attemptStore` are persistence reuse,
-not ownership transfer: `attemptStore.ts` remains the database/version owner.
+`attemptStore.ts` owns the IndexedDB connection and schema version. Features
+using the database reuse that connection and its transaction helpers.
 
 ## Invariants
 
@@ -89,14 +81,10 @@ not ownership transfer: `attemptStore.ts` remains the database/version owner.
 - The shared `Attempt` contract in `scoring/itemStore.ts` supports active
   attempt consumers. Attempt records preserve arbitrary persisted metadata;
   scoring does not interpret retired or feature-specific metadata fields.
-- Shared mnemonic records have generic fields; feature-specific metadata may
-  pass through but is interpreted only by feature adapters.
 - Existing shared APIs are expanded only for a concrete cross-feature need.
 
 ## Source anchors
 
-- `src/core/mnemonics/index.ts`
-- `src/core/mnemonics/types.ts`
 - `src/core/scoring/roundScheduler.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/core/createWordStore.tsx`
@@ -105,6 +93,5 @@ not ownership transfer: `attemptStore.ts` remains the database/version owner.
 
 ## Historical rationale
 
-The former shared-learning boundary and the shared mnemonic boundary were
-recorded in archived ADR 0005 and ADR 0006. The rules above are authoritative;
-the records only explain how they came about.
+The former shared-learning boundary was recorded in archived ADR 0005. The
+rules above are authoritative. The record explains how they came about.

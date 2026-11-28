@@ -30,8 +30,8 @@ architecture document.
 - Stable domain IDs are defined and interpreted by their feature owner.
   Adapters translate external or presentation IDs; persistence must not infer
   identity from labels, array positions, or asset IDs.
-- Shared mnemonic infrastructure treats `MnemonicTargetId` as opaque. Feature
-  adapters construct, validate, and interpret target namespaces.
+- Pi owns its story target namespace. Story persistence must only modify
+  Pi-owned records and must preserve unrelated historical mnemonic records.
 
 ## Architecture maintenance
 

@@ -8,7 +8,7 @@ Normally stay in `src/features/pi/` plus direct contracts.
 
 Load additional context only when triggered:
 
-- shared learning, mnemonic, scoring, or UI behavior → [CORE.md](../CORE.md);
+- shared scoring, storage, or UI behavior → [CORE.md](../CORE.md);
 - storage, keys, migration, story backup, or IndexedDB →
   [PERSISTENCE.md](../PERSISTENCE.md);
 - public exports, Major System integration, settings/layout integration →
@@ -20,8 +20,8 @@ Do not scan Cards for examples.
 
 Pi supports memorizing, reciting, and maintaining decimal digits as fixed-width
 two-digit pairs backed by Major System words and optional per-segment stories.
-It owns Pi sequence/range rules, workflows, progress, session metrics, story
-adapters, anchor pacing, and maintenance scheduling. It does not own the Major
+It owns Pi sequence/range rules, workflows, progress, session metrics, stories,
+anchor pacing, and maintenance scheduling. It does not own the Major
 System word dictionary, global settings/layout, shared scoring, or the shared
 IndexedDB connection.
 
@@ -37,16 +37,14 @@ IndexedDB connection.
 
 ## Ownership
 
-- `memo/` — segment study/recall, story editing/rails, and image-processing
-  compatibility export.
+- `memo/` — segment study/recall, story editing/rails, and image processing.
 - `recite/` — Full contiguous recitation, Anchors chain practice, mode/range
   setup, run-history rail, and transition pace.
 - `maintain/` — due-batch selection, per-segment SM-2 schedule, and review UI.
 - `shared/` — Pi data and coordinate math, common quiz mechanics, segment
-  selection/status/progress/stats, generic Pi UI, and story adapters/views.
-- `shared/story/` — Pi target IDs and compatibility over shared mnemonic
-  storage, legacy story migration, backup acceptance, hooks, highlighting, and
-  mistake review.
+  selection/status/progress/stats, and reusable Pi UI.
+- `shared/story/` — the `PiStory` model, story target IDs, persistence and
+  backup, hooks, highlighting, views, and mistake review.
 
 The following diagram shows feature composition, not dependency direction:
 
@@ -68,16 +66,18 @@ Major System word provider through `@/features/major-system`.
 
 - Tab composition, maximum range, and shared header behavior belong in
   `PiDrill.tsx`.
-- Memo teaching and story-authoring UI belong in `memo/`; reusable Pi story
-  persistence/backup and read views belong in `shared/story/`.
+- Memo teaching, story-authoring UI, and image processing belong in `memo/`.
+  Pi owns the entire active story model, persistence, and backups in
+  `shared/story/`. The generic mnemonic framework was retired because Pi was
+  its sole active consumer. Existing storage and backup formats preserve
+  compatibility.
 - Full and Anchors behavior stay in their corresponding `recite/` modules;
   common switching belongs in `PiReciteTab`/`ReciteModeToggle`.
 - Shared Pi answer mechanics belong in `PiNumberQuiz`; recording policy,
   eligibility, batching, and workflow completion belong in callers.
 - Pi-only code belongs in `shared/` only when more than one Pi workflow needs
-  it or it is part of the Pi public boundary. Generic mnemonic,
-  scoring, storage, or UI behavior must pass the [CORE.md](../CORE.md) placement
-  test.
+  it or it is part of the Pi public boundary. Generic scoring, storage, or UI
+  behavior must pass the [CORE.md](../CORE.md) placement test.
 - Pair/segment conversion belongs in `piSegments.ts` and established constants;
   callers do not duplicate coordinate arithmetic.
 - Major System owns word selection and editable word persistence. Pi owns the
@@ -87,8 +87,8 @@ Major System word provider through `@/features/major-system`.
 
 - `@/features/major-system` supplies `useWords()`.
 - `core/scoring` supplies attempts, SM-2, timing, and quiz helpers.
-- `core/mnemonics` supplies shared authored-content storage and image/backup
-  mechanics; Pi interprets `pi:segment:*` targets.
+- `core/scoring/attemptStore.ts` supplies the IndexedDB connection and
+  transaction helpers used by Pi story persistence.
 - app settings supply maximum digits, answer batch size, and maintenance batch
   size; app layout contracts receive Pi header/rail content.
 
@@ -104,9 +104,11 @@ Major System word provider through `@/features/major-system`.
   milestones; live status derives from segment-try evidence.
 - `major-pi-maintain` owns per-segment SM-2 state; `major-pi-anchor-*` owns
   Anchors selection/pace. Other `major-pi-*` keys are local workflow/view state.
-- New stories use shared IndexedDB `mnemonics` records keyed by
-  `pi:segment:<zero-based segment>`. The legacy `pi_stories` store is read and
-  lazily copied for compatibility; explicit deletion removes both.
+- Story saves use canonical `mnemonics` records keyed by
+  `pi:segment:<zero-based segment>`. Reads prefer canonical content and fall
+  back to `pi_stories` without copying. Explicit deletion removes both
+  representations atomically. Exports include legacy-only stories. Imports
+  accept both formats documented in [PERSISTENCE.md](../PERSISTENCE.md).
 
 Load [PERSISTENCE.md](../PERSISTENCE.md) before modifying any of these.
 
@@ -148,6 +150,7 @@ unless a concrete external consumer requires them.
 - `src/features/pi/shared/piSegments.ts`
 - `src/features/pi/shared/piStats.ts`
 - `src/features/pi/shared/story/piStories.ts`
+- `src/features/pi/memo/imageResize.ts`
 - `src/features/pi/recite/PiReciteFull.tsx`
 - `src/features/pi/recite/PiReciteAnchors.tsx`
 - `src/features/pi/maintain/piMaintain.ts`

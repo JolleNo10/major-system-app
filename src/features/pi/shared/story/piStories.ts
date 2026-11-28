@@ -1,19 +1,6 @@
-import {
-  blobToDataUrl,
-  dataUrlToBlob,
-  decodeMnemonicEntry,
-  exportMnemonics,
-  parseMnemonicExport,
-} from '@/core/mnemonics/backup'
-import {
-  deleteMnemonic,
-  getMnemonic,
-  getMnemonics,
-  putMnemonic,
-} from '@/core/mnemonics/mnemonicStore'
-import type { Mnemonic } from '@/core/mnemonics/types'
-import { getDb, reqToPromise, txDone, hasIdb } from '@/core/scoring/attemptStore'
+import { getDb, hasIdb, reqToPromise, txDone } from '@/core/scoring/attemptStore'
 
+const STORY_STORE = 'mnemonics'
 const LEGACY_STORE = 'pi_stories'
 const PI_TARGET_PREFIX = 'pi:segment:'
 
@@ -24,165 +11,220 @@ export interface PiStory {
   updatedAt: number
 }
 
-export function piMnemonicId(seg: number): string {
+type StoredStory = Omit<PiStory, 'seg'> & { targetId: string }
+
+function targetIdFor(seg: number): string {
   return `${PI_TARGET_PREFIX}${seg}`
 }
 
-function segFromMnemonicId(targetId: string): number | null {
+function isStorySegment(seg: unknown): seg is number {
+  return typeof seg === 'number' && Number.isSafeInteger(seg) && seg >= 0
+}
+
+function segmentFrom(targetId: string): number | null {
   if (!targetId.startsWith(PI_TARGET_PREFIX)) return null
-  const value = Number(targetId.slice(PI_TARGET_PREFIX.length))
-  return Number.isInteger(value) && value >= 0 ? value : null
+  const suffix = targetId.slice(PI_TARGET_PREFIX.length)
+  if (!/^\d+$/.test(suffix)) return null
+  const seg = Number(suffix)
+  return isStorySegment(seg) ? seg : null
 }
 
-function toPiStory(mnemonic: Mnemonic | null): PiStory | null {
-  if (!mnemonic) return null
-  const seg = segFromMnemonicId(mnemonic.targetId)
-  return seg === null ? null : {
-    seg,
-    text: mnemonic.text,
-    image: mnemonic.image,
-    updatedAt: mnemonic.updatedAt,
-  }
+// Backups have accepted leading zeros in target IDs. Only look for those keys
+// when resolving an older spelling of a segment's target ID.
+function paddedTargetRange(): IDBKeyRange {
+  return IDBKeyRange.bound(`${PI_TARGET_PREFIX}00`, `${PI_TARGET_PREFIX}1`, false, true)
 }
 
-function toMnemonic(story: PiStory): Mnemonic {
-  return {
-    targetId: piMnemonicId(story.seg),
-    text: story.text,
-    image: story.image,
-    updatedAt: story.updatedAt,
-  }
-}
-
-async function getLegacyStory(seg: number): Promise<PiStory | null> {
-  if (!hasIdb) return null
+export async function getStory(seg: number): Promise<PiStory | null> {
+  if (!hasIdb || !isStorySegment(seg)) return null
   try {
     const db = await getDb()
-    const store = db.transaction(LEGACY_STORE, 'readonly').objectStore(LEGACY_STORE)
+    const canonicalStore = () => db.transaction(STORY_STORE).objectStore(STORY_STORE)
+    try {
+      let record: StoredStory | undefined = await reqToPromise(canonicalStore().get(targetIdFor(seg)))
+      if (!record) {
+        const keys = await reqToPromise(canonicalStore().getAllKeys(paddedTargetRange()))
+        const alternate = keys.find(key => typeof key === 'string' && segmentFrom(key) === seg)
+        if (alternate !== undefined) record = await reqToPromise(canonicalStore().get(alternate))
+      }
+      if (record) {
+        const { text, image, updatedAt } = record
+        return { seg, text, image, updatedAt }
+      }
+    } catch {
+      // The interactive read can still recover from the independent legacy store.
+    }
+
+    const store = db.transaction(LEGACY_STORE).objectStore(LEGACY_STORE)
     return (await reqToPromise(store.get(seg)) as PiStory | undefined) ?? null
   } catch {
     return null
   }
 }
 
-async function getLegacyStories(): Promise<PiStory[]> {
-  if (!hasIdb) return []
+async function readStories(mode: 'strict' | 'best-effort'): Promise<Array<[number, StoredStory]>> {
+  if (!hasIdb) throw new Error('IndexedDB is unavailable')
+  const db = await getDb()
+  // A semicolon sorts immediately after the namespace's final colon.
+  const range = IDBKeyRange.bound(PI_TARGET_PREFIX, 'pi:segment;', false, true)
+  // Export reads a single snapshot. Indicators can still use a readable store
+  // when the other fails.
+  const snapshot = mode === 'strict' ? db.transaction([STORY_STORE, LEGACY_STORE]) : null
+  const read = async (name: typeof STORY_STORE | typeof LEGACY_STORE, keys?: IDBKeyRange) => {
+    try {
+      const tx = snapshot ?? db.transaction(name)
+      return await reqToPromise(tx.objectStore(name).getAll(keys))
+    } catch (err) {
+      if (mode === 'strict') throw err
+      return []
+    }
+  }
+  const [canonical, legacy]: [StoredStory[], PiStory[], void | undefined] = await Promise.all([
+    read(STORY_STORE, range),
+    read(LEGACY_STORE),
+    snapshot ? txDone(snapshot) : undefined,
+  ])
+
+  const bySegment = new Map<number, StoredStory>()
+  for (const record of canonical) {
+    const seg = segmentFrom(record.targetId)
+    if (seg !== null && (!bySegment.has(seg) || record.targetId === targetIdFor(seg))) {
+      bySegment.set(seg, record)
+    }
+  }
+  for (const { seg, text, image, updatedAt } of legacy) {
+    if (isStorySegment(seg) && !bySegment.has(seg)) bySegment.set(seg, { targetId: targetIdFor(seg), text, image, updatedAt })
+  }
+  return [...bySegment].sort(([left], [right]) => left - right)
+}
+
+export async function getStorySegs(): Promise<number[]> {
   try {
-    const db = await getDb()
-    const store = db.transaction(LEGACY_STORE, 'readonly').objectStore(LEGACY_STORE)
-    return await reqToPromise(store.getAll()) as PiStory[]
+    const stories = await readStories('best-effort')
+    return stories.filter(([, { text, image }]) => text.trim() || image).map(([seg]) => seg)
   } catch {
     return []
   }
 }
 
-async function deleteLegacyStory(seg: number): Promise<void> {
-  if (!hasIdb) return
+async function writeStory(record: StoredStory): Promise<void> {
+  if (!hasIdb) throw new Error('IndexedDB is unavailable')
   const db = await getDb()
-  const tx = db.transaction(LEGACY_STORE, 'readwrite')
-  tx.objectStore(LEGACY_STORE).delete(seg)
+  const tx = db.transaction(STORY_STORE, 'readwrite')
+  tx.objectStore(STORY_STORE).put(record)
   await txDone(tx)
 }
 
-/**
- * Read the generic record first, then lazily copy an existing legacy record.
- * The legacy store is deliberately retained until the user explicitly deletes
- * a story, so introducing ADR 0006 cannot lose existing Pi content.
- */
-export async function getStory(seg: number): Promise<PiStory | null> {
-  const shared = toPiStory(await getMnemonic(piMnemonicId(seg)))
-  if (shared) return shared
-
-  const legacy = await getLegacyStory(seg)
-  if (!legacy) return null
-  try {
-    await putMnemonic(toMnemonic(legacy))
-  } catch {
-    // The legacy record remains usable even if lazy migration hits quota.
+export async function putStory(seg: number, data: Pick<PiStory, 'text' | 'image'>): Promise<void> {
+  if (!isStorySegment(seg)) throw new RangeError('Invalid Pi story segment')
+  const { text, image } = data
+  if (!text.trim() && !image) {
+    await deleteStory(seg)
+    return
   }
-  return legacy
-}
-
-export async function getAllStories(): Promise<PiStory[]> {
-  const shared = (await getMnemonics()).flatMap(record => {
-    const story = toPiStory(record)
-    return story ? [story] : []
-  })
-  const sharedSegs = new Set(shared.map(story => story.seg))
-  const legacy = await getLegacyStories()
-  const migrated: PiStory[] = []
-  for (const story of legacy) {
-    if (sharedSegs.has(story.seg)) continue
-    try {
-      await putMnemonic(toMnemonic(story))
-    } catch {
-      // Keep returning the legacy story if the generic copy cannot be made.
-    }
-    migrated.push(story)
-  }
-  return [...shared, ...migrated].sort((left, right) => left.seg - right.seg)
-}
-
-// Writes text + image together. Errors, including QuotaExceededError, are
-// intentionally allowed to reach the editor so it can show a useful message.
-export async function putStory(
-  seg: number,
-  data: { text: string; image: Blob | null },
-): Promise<void> {
-  await putMnemonic({
-    targetId: piMnemonicId(seg),
-    text: data.text,
-    image: data.image,
-    updatedAt: Date.now(),
-  })
+  await writeStory({ targetId: targetIdFor(seg), text, image, updatedAt: Date.now() })
 }
 
 export async function deleteStory(seg: number): Promise<void> {
-  await deleteMnemonic(piMnemonicId(seg))
-  // Remove the legacy source on explicit user deletion; this is not part of
-  // migration and prevents a deleted story from reappearing on the next read.
+  if (!isStorySegment(seg)) throw new RangeError('Invalid Pi story segment')
+  if (!hasIdb) throw new Error('IndexedDB is unavailable')
+  const db = await getDb()
+  const tx = db.transaction([STORY_STORE, LEGACY_STORE], 'readwrite')
   try {
-    await deleteLegacyStory(seg)
-  } catch {
-    /* the generic record is already deleted */
+    const store = tx.objectStore(STORY_STORE)
+    store.delete(targetIdFor(seg))
+    tx.objectStore(LEGACY_STORE).delete(seg)
+
+    // Delete any accepted historical spelling of this segment in the same transaction.
+    const paddedKeys = store.getAllKeys(paddedTargetRange())
+    paddedKeys.onsuccess = () => {
+      for (const key of paddedKeys.result) {
+        if (typeof key === 'string' && segmentFrom(key) === seg) store.delete(key)
+      }
+    }
+  } catch (err) {
+    tx.abort()
+    throw err
+  }
+
+  try {
+    await txDone(tx)
+  } catch (err) {
+    throw err ?? new Error('Story deletion was aborted')
   }
 }
 
-export async function getStorySegs(): Promise<number[]> {
-  const all = await getAllStories()
-  return all.filter(story => story.text.trim() || story.image).map(story => story.seg)
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  const chunkSize = 32_768
+  let binary = ''
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize))
+  }
+  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`
 }
 
-// ---- JSON backup helpers ----
-
-export { blobToDataUrl, dataUrlToBlob }
+function dataUrlToBlob(dataUrl: string): Blob {
+  const match = /^data:([^;,]*)(?:;base64)?,([\s\S]*)$/.exec(dataUrl)
+  if (!match) throw new SyntaxError('Invalid image data URL')
+  const mime = match[1] || 'application/octet-stream'
+  let bytes: string
+  try {
+    bytes = atob(match[2])
+  } catch {
+    throw new SyntaxError('Invalid base64 image data')
+  }
+  const array = new Uint8Array(bytes.length)
+  for (let index = 0; index < bytes.length; index++) array[index] = bytes.charCodeAt(index)
+  return new Blob([array], { type: mime })
+}
 
 export async function exportStories(): Promise<Blob> {
-  return exportMnemonics((await getAllStories()).map(toMnemonic))
+  const stories = await readStories('strict')
+  const mnemonics = await Promise.all(stories.map(async ([, { targetId, text, image }]) => ({
+    targetId,
+    text,
+    imageDataUrl: image ? await blobToDataUrl(image) : null,
+  })))
+  return new Blob([JSON.stringify({ version: 1, mnemonics }, null, 2)], { type: 'application/json' })
 }
 
-interface LegacyStoryExportRow {
+interface LegacyStoryRow {
   seg: number
   text: string
-  imageDataUrl: string | null
+  imageDataUrl?: string | null
 }
 
-function isLegacyStoryRow(row: unknown): row is LegacyStoryExportRow {
+function isLegacyStoryRow(row: unknown): row is LegacyStoryRow {
   if (!row || typeof row !== 'object') return false
   const entry = row as Record<string, unknown>
-  return Number.isInteger(entry.seg)
-    && (entry.seg as number) >= 0
+  return isStorySegment(entry.seg)
     && typeof entry.text === 'string'
-    && (entry.imageDataUrl === null || typeof entry.imageDataUrl === 'string' || entry.imageDataUrl === undefined)
+    && (entry.imageDataUrl == null || typeof entry.imageDataUrl === 'string')
 }
 
-/** Import both ADR 0006 exports and the pre-ADR Pi array format. */
+interface StoryBackupRow {
+  targetId: string
+  text: string
+  imageDataUrl: string | null
+  [metadata: string]: unknown
+}
+
+function isStoryBackupRow(row: unknown): row is StoryBackupRow {
+  if (!row || typeof row !== 'object') return false
+  const entry = row as Record<string, unknown>
+  return typeof entry.targetId === 'string' && !!entry.targetId.trim()
+    && typeof entry.text === 'string'
+    && (entry.imageDataUrl === null
+      || (typeof entry.imageDataUrl === 'string' && /^data:[^;,]*(?:;base64)?,/.test(entry.imageDataUrl)))
+}
+
 export async function importStories(json: string): Promise<number> {
   const parsed: unknown = JSON.parse(json.replace(/^\uFEFF/, ''))
+  let count = 0
   if (Array.isArray(parsed)) {
-    let count = 0
     for (const row of parsed) {
-      if (!isLegacyStoryRow(row)) throw new Error('Invalid story row')
+      if (!isLegacyStoryRow(row)) throw new SyntaxError('Invalid story row')
       if (!row.text.trim() && !row.imageDataUrl) continue
       await putStory(row.seg, {
         text: row.text,
@@ -193,12 +235,23 @@ export async function importStories(json: string): Promise<number> {
     return count
   }
 
-  const rows = parseMnemonicExport(json)
-  let count = 0
-  for (const row of rows) {
-    if (!/^pi:segment:\d+$/.test(row.targetId)) throw new Error('Invalid Pi mnemonic target')
-    if (!row.text.trim() && !row.imageDataUrl) continue
-    await putMnemonic(decodeMnemonicEntry(row))
+  if (!parsed || typeof parsed !== 'object' || !('version' in parsed) || parsed.version !== 1) {
+    throw new SyntaxError('Expected a version 1 mnemonic export')
+  }
+  if (!('mnemonics' in parsed) || !Array.isArray(parsed.mnemonics) || !parsed.mnemonics.every(isStoryBackupRow)) {
+    throw new SyntaxError('Invalid mnemonic entries')
+  }
+
+  for (const { targetId, text, imageDataUrl, ...metadata } of parsed.mnemonics) {
+    if (segmentFrom(targetId) === null) throw new SyntaxError('Invalid Pi mnemonic target')
+    if (!text.trim() && !imageDataUrl) continue
+    await writeStory({
+      ...metadata,
+      targetId,
+      text,
+      image: imageDataUrl ? dataUrlToBlob(imageDataUrl) : null,
+      updatedAt: Date.now(),
+    })
     count++
   }
   return count

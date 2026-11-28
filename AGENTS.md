@@ -35,7 +35,8 @@ prevention.
   `src/core/scoring/attemptStore.ts`.
 - Stable domain IDs are feature-owned; never infer them from labels, array
   positions, or asset IDs.
-- Shared mnemonic infrastructure treats feature-defined target IDs as opaque.
+- Pi owns its story target namespace. Story persistence must only modify
+  Pi-owned records and must preserve unrelated historical mnemonic records.
 - When an architectural boundary or invariant changes, update the affected
   current-state architecture document in the same change.
 

@@ -2,8 +2,7 @@
 
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { putMnemonic, getMnemonicsOrThrow } from '@/core/mnemonics/mnemonicStore'
-import { addAttemptRawOrThrow, getAllAttemptsOrThrow } from '@/core/scoring/attemptStore'
+import { addAttemptRawOrThrow, getAllAttemptsOrThrow, getDb, reqToPromise, txDone } from '@/core/scoring/attemptStore'
 import { readDataModelVersion, writeDataModelVersion } from './dataModelVersion'
 import { CURRENT_DATA_MODEL_VERSION, APP_DATA_MIGRATIONS } from './migrationRegistry'
 import { runDataMigrations } from './migrationRunner'
@@ -26,8 +25,19 @@ describe('application data-migration registry', () => {
     }
     await addAttemptRawOrThrow('world-countries:country-to-capital:NO', geographyAttempt)
     await addAttemptRawOrThrow('enc:12', { at: 200, ok: false, ms: 800 })
-    const mnemonic = { targetId: 'geo:country:NO', text: 'Personal association', image: null, updatedAt: 100 }
-    await putMnemonic(mnemonic)
+    const mnemonic = {
+      targetId: 'geo:country:NO',
+      text: 'Personal association',
+      image: null,
+      updatedAt: 100,
+      source: { migrationFixture: true },
+    }
+    const db = await getDb()
+    const tx = db.transaction('mnemonics', 'readwrite')
+    tx.objectStore('mnemonics').put(mnemonic)
+    await txDone(tx)
+    const readMnemonic = () => reqToPromise(db.transaction('mnemonics').objectStore('mnemonics').get(mnemonic.targetId))
+    expect(await readMnemonic()).toEqual(mnemonic)
     const savedOrder = '{"continentOrder":["europe"],"updatedAt":100}'
     localStorage.setItem('world-countries-world-metadata', savedOrder)
     const attempts = await getAllAttemptsOrThrow()
@@ -39,7 +49,7 @@ describe('application data-migration registry', () => {
 
     expect(readDataModelVersion()).toBe(1)
     expect(await getAllAttemptsOrThrow()).toEqual(attempts)
-    expect(await getMnemonicsOrThrow()).toEqual([mnemonic])
+    expect(await readMnemonic()).toEqual(mnemonic)
     expect(localStorage.getItem('world-countries-world-metadata')).toBe(savedOrder)
   })
 })

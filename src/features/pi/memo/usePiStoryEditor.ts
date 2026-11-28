@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { usePiStory, usePiStorySegs } from '@/features/pi/shared/story/usePiStory'
-import { putStory, deleteStory, exportStories, importStories, type PiStory } from '@/features/pi/shared/story/piStories'
+import { putStory, exportStories, importStories, type PiStory } from '@/features/pi/shared/story/piStories'
 
 export interface PiStoryEditor {
   story: PiStory | null          // the selected segment's story (null when none / no selection)
@@ -40,9 +40,7 @@ export function usePiStoryEditor(selectedSeg: number | null, phase: string): PiS
   const onSave = useCallback(async (text: string, image: Blob | null) => {
     if (selectedSeg === null) return
     try {
-      // Empty text + no image → delete, keeping the grid indicator + export clean.
-      if (!text.trim() && !image) await deleteStory(selectedSeg)
-      else await putStory(selectedSeg, { text, image })
+      await putStory(selectedSeg, { text, image })
       setRefresh(k => k + 1)
       setEditing(false)
     } catch {
@@ -51,13 +49,21 @@ export function usePiStoryEditor(selectedSeg: number | null, phase: string): PiS
   }, [selectedSeg, doFlash])
 
   const onExport = useCallback(async () => {
-    const blob = await exportStories()
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = 'pi-stories.json'
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }, [])
+    try {
+      const blob = await exportStories()
+      const a = document.createElement('a')
+      const url = URL.createObjectURL(blob)
+      try {
+        a.href = url
+        a.download = 'pi-stories.json'
+        a.click()
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    } catch {
+      doFlash('Could not export stories')
+    }
+  }, [doFlash])
 
   const onImport = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -67,13 +73,13 @@ export function usePiStoryEditor(selectedSeg: number | null, phase: string): PiS
     reader.onload = async ev => {
       try {
         const n = await importStories(ev.target?.result as string)
-        setRefresh(k => k + 1)
         doFlash(`Imported ${n} stor${n === 1 ? 'y' : 'ies'}`)
       } catch (err) {
-        // Log the underlying cause so a storage/decode error isn't silently
-        // masked by the generic message.
         console.error('Pi story import failed', err)
-        doFlash('Import failed — invalid file')
+        doFlash(err instanceof SyntaxError ? 'Import failed — invalid file' : 'Import failed — could not save stories')
+      } finally {
+        // Sequential import may have saved earlier rows before a failure.
+        setRefresh(k => k + 1)
       }
     }
     reader.onerror = () => doFlash('Import failed — could not read file')

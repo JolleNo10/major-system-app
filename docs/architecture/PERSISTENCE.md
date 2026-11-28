@@ -14,7 +14,7 @@ The application is client-only and uses two browser storage systems:
 
 - localStorage for small synchronous settings, progress, schedules, histories,
   and layered editable dictionaries;
-- IndexedDB for append-heavy attempts and user-authored mnemonic images/text.
+- IndexedDB for append-heavy attempts and user-authored Pi stories and images.
 
 `src/core/storage.ts` supplies guarded localStorage helpers but does not own
 feature keys or record schemas. The module that defines a key owns that state.
@@ -27,15 +27,14 @@ database, currently version 4. All capabilities using this database call its
 ...)` elsewhere: competing connections or versions can block upgrades and hang
 runtime work even when typechecks and ordinary tests pass.
 
-The diagram shows ownership; arrows mean "owns":
+The diagram shows the database schema owner and how Pi uses its connection.
 
 ```mermaid
 flowchart TD
-    Owner["core/scoring/attemptStore.ts\nDB major-system v4"] --> Attempts["attempts"]
-    Owner --> Mnemonics["mnemonics"]
-    Owner --> LegacyPi["pi_stories legacy"]
-    SharedMnemonic["core/mnemonics/mnemonicStore.ts"] --> Owner
-    PiLegacyAdapter["pi/shared/story/piStories.ts"] --> Owner
+    Owner["core/scoring/attemptStore.ts<br/>DB major-system v4"] -->|owns schema| Attempts["attempts"]
+    Owner -->|owns schema| Mnemonics["mnemonics"]
+    Owner -->|owns schema| LegacyPi["pi_stories"]
+    PiStories["pi/shared/story/piStories.ts"] -->|reuses connection| Owner
 ```
 
 Significant object stores:
@@ -43,8 +42,8 @@ Significant object stores:
 | Store | Purpose and identity |
 | --- | --- |
 | `attempts` | Append-heavy answer evidence keyed by an auto ID and indexed by opaque string `key` and time. New Memo attempts use the fixed 90-day retention window and 200-attempt per-key hard cap. Records may include `evidenceKind` (`recall` or `recognition`), recorded learner-local `localDate`, and opaque `attemptType` provenance; older records may omit these fields. Active identities include `enc:NN`, `dec:NN`, `pi:<position>`, and `piseg:<segment>`; historical `pi:pair:*` and geography namespaces are left untouched. Metadata and namespaces without active runtime consumers remain persisted and are not rewritten by this cleanup. |
-| `mnemonics` | Shared user-authored `{targetId, text, image, updatedAt, ...featureMetadata}` records keyed by feature-owned `targetId`. Pi uses the `pi:segment:<index>` namespace. |
-| `pi_stories` | Legacy Pi records keyed by zero-based `seg`. Retained for lazy read migration; new writes go to `mnemonics`. |
+| `mnemonics` | Canonical Pi stories stored as `{targetId, text, image, updatedAt}`, keyed by `pi:segment:<zero-based segment>`. Historical geography records and opaque metadata can also remain in this store. |
+| `pi_stories` | Legacy Pi records keyed by zero-based `seg`. This store is retained as a read-only fallback during story reads. Explicit deletion removes both representations. |
 
 To add an object store, change `attemptStore.ts`, increment `DB_VERSION`, create
 the store in the single `onupgradeneeded` handler behind an
@@ -100,10 +99,11 @@ compatibility boundary before normal application composition.
   explicit namespaces.
 - Pi segment indices are zero-based while pair positions are one-based. Active
   attempt identities are `pi:<position>` and `piseg:<segment>`; historical
-  `pi:pair:<position>` records remain untouched. Mnemonic target IDs use the
-  separate `pi:segment:<index>` namespace.
-- Shared mnemonic target IDs are opaque to core. Feature adapters own namespace
-  construction and import validation.
+  `pi:pair:<position>` records remain untouched. Pi owns and validates the
+  separate `pi:segment:<index>` namespace for authored stories. Previously
+  accepted IDs with leading zeroes retain their persisted keys. Segment
+  indices must be non-negative safe integers so distinct target IDs cannot
+  collapse through numeric rounding.
 
 ## Migration and isolation rules
 
@@ -111,10 +111,21 @@ compatibility boundary before normal application composition.
   delegated shared records. Never call `localStorage.clear()` in production.
 - IndexedDB upgrade work must preserve all existing stores. Store creation is
   idempotent because users can arrive from different historical versions.
-- Pi story reads lazily copy legacy `pi_stories` records to `mnemonics`; explicit
-  deletion removes both so deleted content cannot reappear.
-- Best-effort telemetry/attempt writes may swallow storage failures. Authored
-  mnemonic writes propagate failures so editors can report quota problems.
+- Pi owns active story persistence. Reads use the canonical story from
+  `mnemonics` when present, regardless of timestamps, and fall back to
+  `pi_stories`. Listing merges both stores by segment and limits canonical reads
+  to Pi's target namespace. The ordinary editor read and story indicators are
+  best-effort.
+- Legacy access is read-only until an explicit user write. Lazy copying was
+  rejected because both representations remain readable and copies consume
+  quota and introduce write races during reads.
+- A save writes only the canonical record. An explicit deletion or empty save
+  removes the segment from both stores in one readwrite transaction, so a
+  failed deletion cannot expose a legacy copy.
+- Authored story saves, deletes, and imports propagate storage failures,
+  including unavailable IndexedDB. Backup reads are strict so a read failure
+  cannot produce a partial backup. Telemetry and ordinary attempt writes
+  remain best-effort.
 - `attemptStore` exposes strict `addAttemptRawOrThrow` and
   `getAllAttemptsOrThrow` APIs for durable operations. Strict `OrThrow` reads
   and writes treat an unavailable IndexedDB backend as a persistence failure.
@@ -137,10 +148,14 @@ supported transfer mechanism to the separate application.
 
 ## Backup, import, and export
 
-- `core/mnemonics/backup.ts` owns generic version-1 mnemonic encoding, including
-  Blob/data-URL conversion, but feature adapters validate target namespaces.
-- Pi exports shared mnemonic format and accepts both it and the legacy Pi story
-  array format.
+- Pi exports the merged effective story collection in `pi-stories.json` as the
+  existing `{version: 1, mnemonics: [...]}` envelope. Each entry has
+  `targetId`, `text`, and `imageDataUrl`. Images use base64 data URLs with
+  their MIME types.
+- Pi accepts that envelope with Pi story target IDs and the legacy array of
+  `{seg, text, imageDataUrl?}` records. Imports write sequentially, skip empty
+  entries, and retain opaque metadata carried by imported version-1 records
+  in storage.
 - Dictionary CSV import/export remains owned by each layered store/parser;
   browser exports never rewrite bundled repository CSV files.
 
@@ -150,8 +165,6 @@ supported transfer mechanism to the separate application.
 - `src/app/settings/settings.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/core/storage.ts`
-- `src/core/mnemonics/mnemonicStore.ts`
-- `src/core/mnemonics/backup.ts`
 - `src/features/pi/shared/story/piStories.ts`
 
 ## Historical rationale
