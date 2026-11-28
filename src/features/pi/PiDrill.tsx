@@ -5,6 +5,7 @@ import { readString, safeSet } from '@/core/storage'
 import { PiMemoTab } from '@/features/pi/memo/PiMemoTab'
 import { PiReciteTab } from '@/features/pi/recite/PiReciteTab'
 import { PiMaintainTab } from '@/features/pi/maintain/PiMaintainTab'
+import { PAIRS_PER_SEGMENT } from '@/features/pi/shared/piSegments'
 import type { AnswerMode } from '@/core/types'
 
 const TAB_KEY = 'major-pi-tab'
@@ -60,9 +61,9 @@ export function PiDrill({ answerMode }: Props) {
         <span className="text-xs text-zinc-500">Max π digits</span>
         <input
           type="range"
-          min={10}
+          min={PAIRS_PER_SEGMENT}
           max={settingsMaxPairs}
-          step={10}
+          step={PAIRS_PER_SEGMENT}
           value={maxPiPairs}
           onChange={e => {
             const v = +e.target.value

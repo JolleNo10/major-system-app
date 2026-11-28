@@ -71,6 +71,9 @@ describe('flawlessSegmentsFromRun', () => {
   it('does not complete partial or non-aligned segments', () => {
     expect(flawlessSegmentsFromRun(1, Array(9).fill(true))).toEqual([])
     expect(flawlessSegmentsFromRun(2, Array(10).fill(true))).toEqual([])
+    // Ordinary segment outcomes allow this complete interior segment, but sticky
+    // flawless milestones retain their stricter aligned-start eligibility.
+    expect(flawlessSegmentsFromRun(2, Array(19).fill(true))).toEqual([])
   })
 })
 
@@ -93,6 +96,7 @@ describe('flawlessSegmentsFromSessions', () => {
     const result = flawlessSegmentsFromSessions([
       session({ anchor: 11, pairs: 20, correctPairs: 20 }),
       session({ anchor: 31, pairs: 10, correctPairs: 9 }),
+      session({ anchor: 2, pairs: 19, correctPairs: 19 }), // complete interior segment, but non-aligned
     ], 10)
     expect([...result]).toEqual([1, 2])
   })

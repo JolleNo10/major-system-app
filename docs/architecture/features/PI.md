@@ -41,8 +41,9 @@ IndexedDB connection.
 - `recite/` — Full contiguous recitation, Anchors chain practice, mode/range
   setup, run-history rail, and transition pace.
 - `maintain/` — due-batch selection, per-segment SM-2 schedule, and review UI.
-- `shared/` — Pi data and coordinate math, common quiz mechanics, segment
-  selection/status/progress/stats, and reusable Pi UI.
+- `shared/` — authoritative Pi data and segment geometry in `piDigits.ts` and
+  `piSegments.ts`, common quiz mechanics, segment selection/status/progress/stats,
+  and reusable Pi UI.
 - `shared/story/` — the `PiStory` model, story target IDs, persistence and
   backup, hooks, highlighting, views, and mistake review.
 
@@ -78,8 +79,13 @@ Major System word provider through `@/features/major-system`.
 - Pi-only code belongs in `shared/` only when more than one Pi workflow needs
   it or it is part of the Pi public boundary. Generic scoring, storage, or UI
   behavior must pass the [CORE.md](../CORE.md) placement test.
-- Pair/segment conversion belongs in `piSegments.ts` and established constants;
-  callers do not duplicate coordinate arithmetic.
+- `piSegments.ts` is the single owner of Pi segment geometry, coordinate
+  conversion, inclusive segment ranges, sequence extraction, and whole-segment
+  outcome calculation. Statistics and maintenance consume this shared pure
+  domain logic. The coordinate module does not depend on statistics,
+  persistence, React, or workflow modules. Defining these rules separately in
+  workflows was rejected because it duplicated arithmetic and created a runtime
+  dependency cycle.
 - Major System owns word selection and editable word persistence. Pi owns the
   sequence and the association of those words with Pi positions/stories.
 
@@ -101,7 +107,10 @@ Major System word provider through `@/features/major-system`.
 - `major-pi-sessions` stores capped Full/Practice run summaries. Anchor runs and
   Maintain runs do not create Pi sessions.
 - `major-pi-memoed-segs` and `major-pi-recited-segs` are independent sticky
-  milestones; live status derives from segment-try evidence.
+  milestones; live status derives from segment-try evidence. Sticky flawless
+  milestone eligibility remains distinct from live segment tries and
+  maintenance rescheduling: milestones require aligned run starts, while the
+  latter record every complete segment covered by a contiguous run.
 - `major-pi-maintain` owns per-segment SM-2 state; `major-pi-anchor-*` owns
   Anchors selection/pace. Other `major-pi-*` keys are local workflow/view state.
 - Story saves use canonical `mnemonics` records keyed by
@@ -124,8 +133,11 @@ unless a concrete external consumer requires them.
 - A pair is one fixed-width two-character `PI_PAIRS` entry. A segment is 10
   pairs/20 digits. Segment indices are zero-based; pair positions/anchors and
   displayed digit ranges are one-based.
-- Only whole aligned segments create `piseg:` tries, flawless milestones, or
-  maintenance rescheduling.
+- Segment tries and maintenance rescheduling operate on every completely
+  covered segment of a contiguous run, including complete interior segments in
+  a run with a non-aligned start. Flawless milestones additionally require the
+  run to start at a valid segment anchor; historical recovery applies the same
+  aligned-start rule.
 - A completed session with `anchor === 1` is Full-from-start; other anchors are
   Practice. From-start records require strict non-zero reach improvement.
 - Live segment status comes from recent `piseg:` tries. Memoed and flawlessly

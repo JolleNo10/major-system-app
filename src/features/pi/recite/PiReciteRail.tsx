@@ -7,7 +7,7 @@ import {
   type PiSession,
 } from '@/features/pi/shared/piStats'
 import { PiSegmentRangePreview } from '@/features/pi/shared/PiSegmentGrid'
-import { type PiSegmentRange } from '@/features/pi/shared/piProgress'
+import { pairDigitRange, type PiSegmentRange } from '@/features/pi/shared/piSegments'
 import type { Phase } from '@/features/pi/recite/PiReciteFull'
 
 // The Pi Recite tab's side rails, split out from the middle-panel drill
@@ -150,7 +150,7 @@ function SessionRow({ s, formatRate, isRecord }: {
     }`}>
       <div className="flex items-center justify-between">
         <span className="font-mono text-zinc-400 tabular-nums" title="π digit range">
-          π {(s.anchor - 1) * 2 + 1}–{(s.anchor + s.pairs - 1) * 2}
+          π {pairDigitRange(s.anchor, s.anchor + s.pairs - 1).join('–')}
         </span>
         <span className="text-zinc-600 tabular-nums flex items-center gap-1">
           {isRecord && <span title="Current record">🏆</span>}

@@ -1,11 +1,10 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import type { PiSegmentStatus } from '@/features/pi/shared/piStats'
-import { PAIRS_PER_SEGMENT } from '@/features/pi/shared/piStats'
-import { PI_PAIRS } from '@/features/pi/shared/piDigits'
-import { segmentDigitRange } from '@/features/pi/shared/piSegments'
+import {
+  PAIRS_PER_SEGMENT, DIGITS_PER_SEGMENT, segmentDigitRange, segmentPairs,
+} from '@/features/pi/shared/piSegments'
 import { readJSON, safeSet } from '@/core/storage'
 
-const DIGITS_PER_SEGMENT = 20
 const BLOCK_SEGMENTS = 50                 // 50 segments × 20 digits = 1000 digits
 const DIGITS_PER_BLOCK = BLOCK_SEGMENTS * DIGITS_PER_SEGMENT
 const COLLAPSED_KEY = 'major-pi-collapsed-blocks'
@@ -77,10 +76,7 @@ export function PiSegmentRangePreview({ startSeg, endSeg = startSeg }: {
 }) {
   const [from] = segmentDigitRange(startSeg)
   const [, to] = segmentDigitRange(endSeg)
-  const pairs = PI_PAIRS.slice(
-    startSeg * PAIRS_PER_SEGMENT,
-    (endSeg + 1) * PAIRS_PER_SEGMENT,
-  )
+  const pairs = segmentPairs(startSeg, endSeg)
   const preview = pairs.length <= PAIRS_PER_SEGMENT
     ? pairs
     : [...pairs.slice(0, 5), '…', ...pairs.slice(-5)]

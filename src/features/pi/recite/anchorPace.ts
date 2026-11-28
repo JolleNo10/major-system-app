@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { getAllAttempts } from '@/core/scoring/attemptStore'
 import { medianMs } from '@/core/scoring/itemStore'
 import { readJSON, safeSet } from '@/core/storage'
-import { PAIRS_PER_SEGMENT } from '@/features/pi/shared/piStats'
+import { isSegmentAnchor, segmentIndexForPosition, wholeSegmentCount } from '@/features/pi/shared/piSegments'
 
 // The Anchors traffic-light: how long the *pause into a segment* takes — the
 // delay before you can recall its opening pair (the chain link). Two sources
@@ -79,8 +79,8 @@ export function useAnchorPaces(
         if (!a.key.startsWith(PI_KEY_PREFIX)) continue
         const pos = parseInt(a.key.slice(PI_KEY_PREFIX.length), 10)
         // Only the opening pair of a segment is a chain anchor.
-        if (!Number.isInteger(pos) || (pos - 1) % PAIRS_PER_SEGMENT !== 0) continue
-        const seg = (pos - 1) / PAIRS_PER_SEGMENT
+        if (!isSegmentAnchor(pos)) continue
+        const seg = segmentIndexForPosition(pos)
         ;(bySeg[seg] ??= []).push({ at: a.at, ms: a.ms })
       }
       setRecite(bySeg)
@@ -89,7 +89,7 @@ export function useAnchorPaces(
   }, [maxPairs, refreshKey])
 
   return useMemo(() => {
-    const maxSegs = Math.floor(maxPairs / PAIRS_PER_SEGMENT)
+    const maxSegs = wholeSegmentCount(maxPairs)
     return Array.from({ length: maxSegs }, (_, seg) =>
       paceInfoFromTimings([...(recite[seg] ?? []), ...(local[seg] ?? [])]),
     )

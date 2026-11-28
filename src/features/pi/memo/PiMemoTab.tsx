@@ -5,6 +5,9 @@ import { TypingInput } from '@/core/ui/TypingInput'
 import { readString, safeSet } from '@/core/storage'
 import { buildEncOptions } from '@/core/scoring/quiz'
 import { PI_PAIRS } from '@/features/pi/shared/piDigits'
+import {
+  PAIRS_PER_SEGMENT, wholeSegmentCount, segmentPairs, segmentAnchorPos, segmentPairRange, segmentDigitRange, pairDigitRange,
+} from '@/features/pi/shared/piSegments'
 import { PiSegmentGrid, PiLegend } from '@/features/pi/shared/PiSegmentGrid'
 import { usePiMemoRail } from '@/features/pi/memo/PiMemoRail'
 import { usePiSegmentStatuses } from '@/features/pi/shared/usePiSegmentStatuses'
@@ -17,7 +20,6 @@ const MEMO_SEG_KEY = 'major-pi-memo-seg'
 // Segments the user has memorised in Memo mode (recalled with all pairs
 // correct ≥1×). Recite records to the pi: log; Memo records nothing, so this
 // is the only signal that a Memo-only segment is no longer "new".
-const PAIRS_PER_SEG = 10
 
 export type Phase = 'setup' | 'study' | 'recall' | 'result'
 interface WqResult { typed: string; ok: boolean }
@@ -26,11 +28,11 @@ interface Props { answerMode: AnswerMode; maxPiPairs: number }
 export function PiMemoTab({ answerMode, maxPiPairs }: Props) {
   const { words } = useWords()
 
-  const maxSegs = Math.floor(maxPiPairs / PAIRS_PER_SEG)
+  const maxSegs = wholeSegmentCount(maxPiPairs)
 
   const [selectedSeg, setSelectedSeg] = useState<number | null>(() => {
     const v = parseInt(readString(MEMO_SEG_KEY) ?? '', 10)
-    const maxAvail = Math.floor(PI_PAIRS.length / PAIRS_PER_SEG)
+    const maxAvail = wholeSegmentCount(PI_PAIRS.length)
     return v >= 0 && v < maxAvail ? v : null
   })
 
@@ -57,7 +59,7 @@ export function PiMemoTab({ answerMode, maxPiPairs }: Props) {
   // preview (during setup `sequence` is empty, so derive from `selectedSeg`).
   const selectedSegWords = selectedSeg === null
     ? []
-    : PI_PAIRS.slice(selectedSeg * PAIRS_PER_SEG, (selectedSeg + 1) * PAIRS_PER_SEG).map(num => words[num])
+    : segmentPairs(selectedSeg).map(num => words[num])
 
   const [studyIdx, setStudyIdx] = useState(0)
   const [wqAnswered, setWqAnswered] = useState<string | null>(null)
@@ -99,8 +101,8 @@ export function PiMemoTab({ answerMode, maxPiPairs }: Props) {
   }, [phase, selectedSeg, wqResults, sequence.length, memoedSegs])
 
   const studySegment = useCallback((seg: number) => {
-    const anchor = seg * PAIRS_PER_SEG + 1
-    setSequence(PI_PAIRS.slice(anchor - 1, anchor - 1 + PAIRS_PER_SEG))
+    const anchor = segmentAnchorPos(seg)
+    setSequence(segmentPairs(seg))
     setSessionAnchor(anchor)
     setSelectedSeg(seg)
     safeSet(MEMO_SEG_KEY, String(seg))
@@ -213,11 +215,11 @@ export function PiMemoTab({ answerMode, maxPiPairs }: Props) {
             <PiSegmentGrid
               count={maxSegs}
               renderCell={segIdx => {
-                const startDigit = segIdx * PAIRS_PER_SEG * 2 + 1
-                const endDigit = (segIdx + 1) * PAIRS_PER_SEG * 2
-                const half = PAIRS_PER_SEG / 2
-                const line1 = PI_PAIRS.slice(segIdx * PAIRS_PER_SEG, segIdx * PAIRS_PER_SEG + half).join(' ')
-                const line2 = PI_PAIRS.slice(segIdx * PAIRS_PER_SEG + half, (segIdx + 1) * PAIRS_PER_SEG).join(' ')
+                const [startDigit, endDigit] = segmentDigitRange(segIdx)
+                const pairs = segmentPairs(segIdx)
+                const half = PAIRS_PER_SEGMENT / 2
+                const line1 = pairs.slice(0, half).join(' ')
+                const line2 = pairs.slice(half).join(' ')
                 const isSelected = selectedSeg === segIdx
                 return (
                   <button
@@ -247,7 +249,7 @@ export function PiMemoTab({ answerMode, maxPiPairs }: Props) {
                 <span className="text-zinc-700">Tap a segment to select it</span>
               ) : (
                 <span className="text-cyan-400/80">
-                  Pairs {selectedSeg * PAIRS_PER_SEG + 1}–{(selectedSeg + 1) * PAIRS_PER_SEG} · digits {selectedSeg * PAIRS_PER_SEG * 2 + 1}–{(selectedSeg + 1) * PAIRS_PER_SEG * 2}
+                  Pairs {segmentPairRange(selectedSeg).join('–')} · digits {segmentDigitRange(selectedSeg).join('–')}
                 </span>
               )}
             </p>
@@ -274,7 +276,7 @@ export function PiMemoTab({ answerMode, maxPiPairs }: Props) {
           <div className="text-center space-y-1">
             <p className="text-xs text-zinc-600 uppercase tracking-widest">Memorise the sequence</p>
             <p className="text-sm text-zinc-500">
-              π digits {(sessionAnchor - 1) * 2 + 1}–{(sessionAnchor + sequence.length - 2) * 2 + 2} · {sequence.length} pairs
+              π digits {pairDigitRange(sessionAnchor, sessionAnchor + sequence.length - 1).join('–')} · {sequence.length} pairs
             </p>
           </div>
           <div className="space-y-1.5">
@@ -313,7 +315,7 @@ export function PiMemoTab({ answerMode, maxPiPairs }: Props) {
           <div className="text-center space-y-1">
             <p className="text-xs text-zinc-600 uppercase tracking-widest">Recall the sequence</p>
             <p className="text-xs text-zinc-700">
-              Pair {sessionAnchor + studyIdx} · digits {(sessionAnchor + studyIdx - 1) * 2 + 1}–{(sessionAnchor + studyIdx - 1) * 2 + 2}
+              Pair {sessionAnchor + studyIdx} · digits {pairDigitRange(sessionAnchor + studyIdx).join('–')}
             </p>
           </div>
           {wqNumberRevealed ? (

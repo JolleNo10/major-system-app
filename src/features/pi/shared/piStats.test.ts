@@ -10,11 +10,13 @@ import {
   practiceSessions,
   type PiSegmentSummary,
   type PiSession,
+  recordSegmentTries,
 } from '@/features/pi/shared/piStats'
-import { getAllAttempts } from '@/core/scoring/attemptStore'
+import { addAttemptRaw, getAllAttempts } from '@/core/scoring/attemptStore'
 
 vi.mock('@/core/scoring/attemptStore', () => ({
   getAllAttempts: vi.fn(),
+  addAttemptRaw: vi.fn(),
 }))
 const mockAttempts = vi.mocked(getAllAttempts)
 
@@ -159,5 +161,25 @@ describe('isFromStartRecord', () => {
     const prior = [session({ anchor: 11, reach: 99 })]
     expect(bestFromStartReach(prior)).toBe(0)
     expect(isFromStartRecord(prior, 5)).toBe(true)
+  })
+})
+
+describe('recordSegmentTries', () => {
+  beforeEach(() => vi.mocked(addAttemptRaw).mockClear())
+
+  it('writes only complete segment outcomes with existing keys and binary correctness', () => {
+    const correctness = [...Array(10).fill(true), ...Array(10).fill(true), ...Array(5).fill(true)]
+    correctness[14] = false
+
+    recordSegmentTries(1, correctness)
+
+    expect(vi.mocked(addAttemptRaw).mock.calls.map(([key, result]) => [key, result.ok])).toEqual([
+      ['piseg:0', true], ['piseg:1', false],
+    ])
+  })
+
+  it('writes the complete segment inside a non-aligned run and ignores partial neighbors', () => {
+    recordSegmentTries(2, Array(19).fill(true))
+    expect(vi.mocked(addAttemptRaw).mock.calls.map(([key]) => key)).toEqual(['piseg:1'])
   })
 })

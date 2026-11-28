@@ -3,9 +3,10 @@ import { useWords } from '@/features/major-system'
 import { useSettings } from '@/app/settings/SettingsContext'
 import { DAY_MS } from '@/core/scoring/itemStore'
 import { PiNumberQuiz, type PiQuizCompletion } from '@/features/pi/shared/PiNumberQuiz'
-import { PI_PAIRS } from '@/features/pi/shared/piDigits'
-import { PAIRS_PER_SEGMENT, recordSegmentTries } from '@/features/pi/shared/piStats'
-import { segmentDigitRange } from '@/features/pi/shared/piSegments'
+import { recordSegmentTries } from '@/features/pi/shared/piStats'
+import {
+  PAIRS_PER_SEGMENT, wholeSegmentCount, segmentAnchorPos, segmentPairs, segmentDigitRange,
+} from '@/features/pi/shared/piSegments'
 import { useSegmentPickerData } from '@/features/pi/shared/PiSegmentRangePicker'
 import { PiSegmentGrid, PiLegend } from '@/features/pi/shared/PiSegmentGrid'
 import {
@@ -34,7 +35,7 @@ export function PiMaintainTab({ answerMode, maxPiPairs }: Props) {
   const [runNonce, setRunNonce] = useState(0)
 
   const { statuses } = useSegmentPickerData(maxPiPairs, phase)
-  const maxSegments = Math.floor(maxPiPairs / PAIRS_PER_SEGMENT)
+  const maxSegments = wholeSegmentCount(maxPiPairs)
 
   // Reload the schedule store each time we (re-)enter setup, so a finished run's
   // reschedules are reflected. Keyed off `runNonce` (bumped on every complete).
@@ -60,8 +61,8 @@ export function PiMaintainTab({ answerMode, maxPiPairs }: Props) {
   )
 
   const start = useCallback((batch: MaintainBatch) => {
-    const anchor = batch.startSeg * PAIRS_PER_SEGMENT + 1
-    setSequence(PI_PAIRS.slice(batch.startSeg * PAIRS_PER_SEGMENT, (batch.endSeg + 1) * PAIRS_PER_SEGMENT))
+    const anchor = segmentAnchorPos(batch.startSeg)
+    setSequence(segmentPairs(batch.startSeg, batch.endSeg))
     setSessionAnchor(anchor)
     setPhase('quiz')
   }, [])
@@ -133,9 +134,10 @@ export function PiMaintainTab({ answerMode, maxPiPairs }: Props) {
                 renderCell={seg => {
                   const [from, to] = segmentDigitRange(seg)
                   const isDue = dueSegs.has(seg)
+                  const pairs = segmentPairs(seg)
                   const half = PAIRS_PER_SEGMENT / 2
-                  const line1 = PI_PAIRS.slice(seg * PAIRS_PER_SEGMENT, seg * PAIRS_PER_SEGMENT + half).join(' ')
-                  const line2 = PI_PAIRS.slice(seg * PAIRS_PER_SEGMENT + half, (seg + 1) * PAIRS_PER_SEGMENT).join(' ')
+                  const line1 = pairs.slice(0, half).join(' ')
+                  const line2 = pairs.slice(half).join(' ')
                   return (
                     <div
                       className={`relative flex flex-col items-start px-2 py-1.5 rounded-lg border ${
@@ -192,8 +194,7 @@ function BatchRow({ batch, onStart, words, early = false }: {
     : null
   // First two pairs of the batch's first segment + their mnemonic words, so the
   // user can recognise which segment this is without decoding the π position.
-  const base = batch.startSeg * PAIRS_PER_SEGMENT
-  const startPairs = [PI_PAIRS[base], PI_PAIRS[base + 1]]
+  const startPairs = segmentPairs(batch.startSeg).slice(0, 2)
   const startWords = startPairs.map(p => words[p]).filter(Boolean)
 
   return (

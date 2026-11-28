@@ -1,15 +1,11 @@
 import { readJSON, safeSet } from '@/core/storage'
 import type { PiSegmentStatus, PiSession } from '@/features/pi/shared/piStats'
+import {
+  isSegmentAnchor, segmentResultsFromRun, type PiSegmentRange,
+} from '@/features/pi/shared/piSegments'
 
 const MEMOED_SEGMENTS_KEY = 'major-pi-memoed-segs'
 const RECITED_SEGMENTS_KEY = 'major-pi-recited-segs'
-
-export const PI_PAIRS_PER_SEGMENT = 10
-
-export interface PiSegmentRange {
-  startSeg: number
-  endSeg: number
-}
 
 function loadSegmentSet(key: string): Set<number> {
   const values = readJSON<unknown>(key, [])
@@ -39,19 +35,14 @@ export function saveFlawlesslyRecitedPiSegments(segments: ReadonlySet<number>): 
   saveSegmentSet(RECITED_SEGMENTS_KEY, segments)
 }
 
-// Return each full 10-pair segment that was flawless in this run. Recite ranges
-// are segment-aligned, but the guards keep partial/non-aligned callers from
-// accidentally completing a segment.
+// Return each fully-covered flawless segment when the run starts at a segment
+// anchor. The shared coverage calculation also serves tries and maintenance,
+// which accept complete interior segments from non-aligned runs.
 export function flawlessSegmentsFromRun(anchor: number, correctness: readonly boolean[]): number[] {
-  if (anchor < 1 || (anchor - 1) % PI_PAIRS_PER_SEGMENT !== 0) return []
-
-  const firstSeg = (anchor - 1) / PI_PAIRS_PER_SEGMENT
-  const flawless: number[] = []
-  for (let offset = 0; offset + PI_PAIRS_PER_SEGMENT <= correctness.length; offset += PI_PAIRS_PER_SEGMENT) {
-    const segmentResults = correctness.slice(offset, offset + PI_PAIRS_PER_SEGMENT)
-    if (segmentResults.every(Boolean)) flawless.push(firstSeg + offset / PI_PAIRS_PER_SEGMENT)
-  }
-  return flawless
+  if (!isSegmentAnchor(anchor)) return []
+  return segmentResultsFromRun(anchor, correctness)
+    .filter(result => result.ok)
+    .map(result => result.seg)
 }
 
 // Sessions predate explicit flawless-segment persistence. A perfect, aligned

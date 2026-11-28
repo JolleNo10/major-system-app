@@ -4,7 +4,7 @@ import { getAllAttempts, addAttemptRaw } from '@/core/scoring/attemptStore'
 import { medianMs } from '@/core/scoring/itemStore'
 import { HISTORY_HALFLIFE_DAYS } from '@/core/scoring/scoring'
 import { PI_PAIRS } from '@/features/pi/shared/piDigits'
-import { segmentResultsFromRun } from '@/features/pi/maintain/piMaintain'
+import { segmentResultsFromRun, wholeSegmentCount } from '@/features/pi/shared/piSegments'
 
 // Pi drill (number-quiz only) metrics. Two persisted shapes:
 //   - session summaries → localStorage (one row per completed run, capped)
@@ -17,8 +17,6 @@ const PI_KEY_PREFIX = 'pi:'
 // Per-segment "try" log (one row per whole-segment recite run). Distinct from
 // the per-pair `pi:<pos>` log so the two metrics don't collide.
 const PI_SEGMENT_KEY_PREFIX = 'piseg:'
-
-export const PAIRS_PER_SEGMENT = 10
 
 export interface PiSession {
   at: number
@@ -186,7 +184,7 @@ export async function piSegmentSummaries(maxPairs: number): Promise<PiSegmentSum
 
   const now = Date.now()
   const halfLifeMs = HISTORY_HALFLIFE_DAYS * 86_400_000
-  const maxSegs = Math.floor(maxPairs / PAIRS_PER_SEGMENT)
+  const maxSegs = wholeSegmentCount(maxPairs)
   const summaries: PiSegmentSummary[] = []
   for (let seg = 0; seg < maxSegs; seg++) {
     const rows = bySeg.get(seg) ?? []

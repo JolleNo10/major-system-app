@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PI_PAIRS } from '@/features/pi/shared/piDigits'
 import { useBlobUrl, usePiStory } from '@/features/pi/shared/story/usePiStory'
-import { segmentDigitRange } from '@/features/pi/shared/piSegments'
+import { segmentDigitRange, segmentPairs } from '@/features/pi/shared/piSegments'
 import { highlightStory } from '@/features/pi/shared/story/storyHighlight'
-
-const PAIRS_PER_SEGMENT = 10
 
 interface Props {
   segments: number[]
@@ -24,8 +21,7 @@ export function PiMistakeStoryReview({ segments, words }: Props) {
 
   const expectedWords = useMemo(() => {
     if (openSeg === null) return []
-    return PI_PAIRS
-      .slice(openSeg * PAIRS_PER_SEGMENT, (openSeg + 1) * PAIRS_PER_SEGMENT)
+    return segmentPairs(openSeg)
       .map(pair => words[pair] ?? pair)
   }, [openSeg, words])
 

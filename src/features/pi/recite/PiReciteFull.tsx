@@ -16,14 +16,15 @@ import {
   loadFlawlesslyRecitedPiSegments,
   pendingMemoedSegmentRanges,
   saveFlawlesslyRecitedPiSegments,
-  type PiSegmentRange,
 } from '@/features/pi/shared/piProgress'
+import {
+  PAIRS_PER_SEGMENT, wholeSegmentCount, segmentPairRange, segmentPairs, pairDigitRange,
+  type PiSegmentRange,
+} from '@/features/pi/shared/piSegments'
 import type { AnswerMode } from '@/core/types'
 
 const SEL_START_KEY = 'major-pi-sel-start'
 const SEL_END_KEY = 'major-pi-sel-end'
-
-const PAIRS_PER_ROW = 10
 
 function formatPiRate(rate: number): string {
   return rate.toFixed(rate < 10 ? 2 : 1)
@@ -60,7 +61,7 @@ export function PiReciteFull({ answerMode, maxPiPairs, mode, onModeChange }: Pro
 
   const [piSessions, setPiSessions] = useState<PiSession[]>(() => loadPiSessions())
   const { statuses, summaries, memoedSegs, statusesLoading } = useSegmentPickerData(maxPiPairs, phase)
-  const maxSegments = Math.floor(maxPiPairs / PAIRS_PER_ROW)
+  const maxSegments = wholeSegmentCount(maxPiPairs)
   const [recitedSegs, setRecitedSegs] = useState(loadFlawlesslyRecitedPiSegments)
 
   // Migrate progress that predates explicit flawless-segment tracking. Perfect
@@ -107,7 +108,7 @@ export function PiReciteFull({ answerMode, maxPiPairs, mode, onModeChange }: Pro
   }, [selAnchor, selEnd, startRange])
 
   const startQuickRange = useCallback((range: PiSegmentRange) => {
-    startRange(range.startSeg * PAIRS_PER_ROW + 1, (range.endSeg + 1) * PAIRS_PER_ROW)
+    startRange(...segmentPairRange(range.startSeg, range.endSeg))
   }, [startRange])
 
   const handleQuizComplete = useCallback((completion: PiQuizCompletion) => {
@@ -132,7 +133,7 @@ export function PiReciteFull({ answerMode, maxPiPairs, mode, onModeChange }: Pro
 
   const panelCls = 'bg-zinc-900 border border-zinc-800 rounded-xl'
 
-  const numButtons = Math.ceil(maxPiPairs / PAIRS_PER_ROW)
+  const numButtons = Math.ceil(maxPiPairs / PAIRS_PER_SEGMENT)
 
   // Rails — only during setup (the quiz phase has no rail): run history on the
   // left, "ready to recite" suggestions on the right.
@@ -170,17 +171,24 @@ export function PiReciteFull({ answerMode, maxPiPairs, mode, onModeChange }: Pro
               summaries={summaries}
               memoedSegs={memoedSegs}
               value={{
-                start: selAnchor === null ? null : (selAnchor - 1) / PAIRS_PER_ROW,
-                end: selEnd === null ? null : selEnd / PAIRS_PER_ROW - 1,
+                start: selAnchor === null ? null : (selAnchor - 1) / PAIRS_PER_SEGMENT,
+                end: selEnd === null ? null : selEnd / PAIRS_PER_SEGMENT - 1,
               }}
               onChange={next => {
-                setSelAnchor(next.start === null ? null : next.start * PAIRS_PER_ROW + 1)
-                setSelEnd(next.end === null ? null : (next.end + 1) * PAIRS_PER_ROW)
+                if (next.start === null) setSelAnchor(null)
+                else if (next.end === null) setSelAnchor(segmentPairRange(next.start)[0])
+                else {
+                  const [start, end] = segmentPairRange(next.start, next.end)
+                  setSelAnchor(start)
+                  setSelEnd(end)
+                }
+                if (next.end === null) setSelEnd(null)
               }}
               renderCellBody={seg => {
-                const half = PAIRS_PER_ROW / 2
-                const line1 = PI_PAIRS.slice(seg * PAIRS_PER_ROW, seg * PAIRS_PER_ROW + half).join(' ')
-                const line2 = PI_PAIRS.slice(seg * PAIRS_PER_ROW + half, (seg + 1) * PAIRS_PER_ROW).join(' ')
+                const pairs = segmentPairs(seg)
+                const half = PAIRS_PER_SEGMENT / 2
+                const line1 = pairs.slice(0, half).join(' ')
+                const line2 = pairs.slice(half).join(' ')
                 return (
                   <>
                     <span className="font-mono text-[8px] tabular-nums leading-snug mt-0.5">{line1}</span>
@@ -196,7 +204,7 @@ export function PiReciteFull({ answerMode, maxPiPairs, mode, onModeChange }: Pro
                 <span className="text-amber-400/80">Pair {selAnchor} — click another to set end</span>
               ) : (
                 <span className="text-cyan-400/80">
-                  Pairs {selAnchor}–{selEnd} · {selEnd - selAnchor + 1} pairs · digits {2 * selAnchor - 1}–{2 * selEnd}
+                  Pairs {selAnchor}–{selEnd} · {selEnd - selAnchor + 1} pairs · digits {pairDigitRange(selAnchor, selEnd).join('–')}
                 </span>
               )}
             </p>

@@ -8,6 +8,7 @@ import { addAttemptRaw } from '@/core/scoring/attemptStore'
 import { addPiSession, isFromStartRecord, loadPiSessions } from '@/features/pi/shared/piStats'
 import { PiMistakeStoryReview } from '@/features/pi/shared/story/PiMistakeStoryReview'
 import { RecordFireworks } from '@/features/pi/shared/RecordFireworks'
+import { pairDigitRange, segmentIndexForPosition } from '@/features/pi/shared/piSegments'
 import type { AnswerMode } from '@/core/types'
 
 export type AnswerSize = 1 | 10
@@ -84,10 +85,10 @@ export function PiNumberQuiz({
   const labels = useMemo<PiQuizLabels>(() => labelsProp ?? {
     prompt: idx => `Pair ${anchor + idx}`,
     hint: idx => isBatch
-      ? `pairs ${anchor + idx}–${anchor + Math.min(idx + 10, sequence.length) - 1} of π`
-      : `decimal digits ${(anchor + idx - 1) * 2 + 1}–${(anchor + idx - 1) * 2 + 2} of π`,
+      ? `pairs ${anchor + idx}–${anchor + Math.min(idx + answerSize, sequence.length) - 1} of π`
+      : `decimal digits ${pairDigitRange(anchor + idx)[0]}–${pairDigitRange(anchor + idx)[1]} of π`,
     row: idx => `#${anchor + idx}`,
-  }, [labelsProp, anchor, isBatch, sequence.length])
+  }, [labelsProp, anchor, isBatch, answerSize, sequence.length])
 
   useEffect(() => {
     historyEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -126,7 +127,7 @@ export function PiNumberQuiz({
     setNqBatchTimings(prev => [...prev, { pairCount: typedValues.length, ms }])
     if (reviewStoriesOnMistake) {
       const newlyMissed = correctness.flatMap((ok, index) =>
-        ok ? [] : [Math.floor((anchor + nqIdx + index - 1) / 10)],
+        ok ? [] : [segmentIndexForPosition(anchor + nqIdx + index)],
       )
       if (newlyMissed.length > 0) {
         setMissedSegments(previous => [...new Set([...previous, ...newlyMissed])].sort((a, b) => a - b))
@@ -361,7 +362,7 @@ export function PiNumberQuiz({
         ) : answerSize === 10 ? (
           <PiBatchInput
             key={nqIdx}
-            expected={sequence.slice(nqIdx, nqIdx + 10)}
+            expected={sequence.slice(nqIdx, nqIdx + answerSize)}
             answeredCorrect={nqBatchCorrect}
             onAnswer={handleNumberBatchAnswer}
           />

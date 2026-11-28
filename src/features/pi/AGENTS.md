@@ -47,8 +47,10 @@ integration boundary.
 
 - Segments are zero-based; pair positions/anchors and displayed digits are
   one-based. A segment is always 10 pairs/20 digits.
-- Only whole aligned segments create segment tries, flawless milestones, or
-  maintenance rescheduling.
+- Segment tries and maintenance rescheduling apply to every complete segment
+  covered by a contiguous run, including complete interior segments in a
+  non-aligned run. Flawless milestones additionally require a segment-aligned
+  run start.
 - Anchor runs are isolated from normal Pi attempts, sessions, and progress.
 - `PiNumberQuiz` completion is guarded against double recording.
 - IndexedDB has one connection/version owner; story adapters reuse it.

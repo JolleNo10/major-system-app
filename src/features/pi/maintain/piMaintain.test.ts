@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect } from 'vitest'
 import { DAY_MS, DEFAULTS, type ItemRecord } from '@/core/scoring/itemStore'
 import type { PiSegmentStatus } from '@/features/pi/shared/piStats'
 import {
-  buildMaintenanceBatches, rescheduleSegmentsFromRun, segmentResultsFromRun,
+  buildMaintenanceBatches, rescheduleSegmentsFromRun,
 } from '@/features/pi/maintain/piMaintain'
 import {
   loadMaintainStore, saveMaintainStore, type MaintainStore,
@@ -24,35 +24,6 @@ beforeEach(() => {
     key: () => null,
     get length() { return mem.size },
   } as Storage
-})
-
-describe('segmentResultsFromRun', () => {
-  it('returns nothing for an empty run', () => {
-    expect(segmentResultsFromRun(1, [])).toEqual([])
-  })
-
-  it('marks a fully-correct single segment as ok', () => {
-    expect(segmentResultsFromRun(1, Array(10).fill(true))).toEqual([{ seg: 0, ok: true }])
-  })
-
-  it('fails a segment when any pair in it is wrong', () => {
-    const correctness = [...Array(10).fill(true), ...Array(10).fill(true)]
-    correctness[15] = false // a pair inside segment 1
-    expect(segmentResultsFromRun(1, correctness)).toEqual([
-      { seg: 0, ok: true },
-      { seg: 1, ok: false },
-    ])
-  })
-
-  it('only counts segments whose full 10-pair span sits inside the run', () => {
-    // 15 pairs from π #1 → segment 0 is whole, segment 1 is partial (dropped).
-    expect(segmentResultsFromRun(1, Array(15).fill(true))).toEqual([{ seg: 0, ok: true }])
-  })
-
-  it('handles a run that starts mid-π', () => {
-    // anchor 11 = first pair of segment 1.
-    expect(segmentResultsFromRun(11, Array(10).fill(true))).toEqual([{ seg: 1, ok: true }])
-  })
 })
 
 describe('buildMaintenanceBatches', () => {
@@ -159,5 +130,18 @@ describe('rescheduleSegmentsFromRun', () => {
       statuses, loadMaintainStore(), 5, 55, Date.now(),
     )
     expect(due).toEqual([])
+  })
+
+  it('reschedules complete segments in a non-aligned run and leaves partial neighbors untouched', () => {
+    const before = Object.fromEntries([0, 1, 2, 3].map(seg => [seg, { ...DEFAULTS }]))
+    saveMaintainStore(before)
+
+    rescheduleSegmentsFromRun(2, Array(29).fill(true))
+
+    const after = loadMaintainStore()
+    expect(after[0]).toEqual(before[0])
+    expect(after[1].correct).toBe(1)
+    expect(after[2].correct).toBe(1)
+    expect(after[3]).toEqual(before[3])
   })
 })

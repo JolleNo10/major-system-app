@@ -2,8 +2,7 @@ import { useState, useCallback, useMemo } from 'react'
 import { useWords } from '@/features/major-system'
 import { PiNumberQuiz, type PiQuizLabels } from '@/features/pi/shared/PiNumberQuiz'
 import { readString, safeSet } from '@/core/storage'
-import { PAIRS_PER_SEGMENT } from '@/features/pi/shared/piStats'
-import { segmentAnchorPos, segmentDigitRange, segmentAnchorPairs } from '@/features/pi/shared/piSegments'
+import { wholeSegmentCount, segmentAnchorPos, segmentDigitRange, segmentAnchorPairs } from '@/features/pi/shared/piSegments'
 import { PiSegmentRangePicker } from '@/features/pi/shared/PiSegmentRangePicker'
 import { loadAnchorPaceStore, recordAnchorPace, useAnchorPaces, type AnchorPaceInfo } from '@/features/pi/recite/anchorPace'
 import { ReciteModeToggle, type ReciteMode } from '@/features/pi/recite/ReciteModeToggle'
@@ -50,7 +49,7 @@ function PaceDot({ info }: { info: AnchorPaceInfo }) {
 export function PiReciteAnchors({ answerMode, maxPiPairs, mode, onModeChange }: Props) {
   const { words } = useWords()
 
-  const totalSegments = Math.floor(maxPiPairs / PAIRS_PER_SEGMENT)
+  const totalSegments = wholeSegmentCount(maxPiPairs)
   const lastSeg = totalSegments - 1
 
   const [selStart, setSelStart] = useState<number | null>(() => {

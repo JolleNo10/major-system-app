@@ -1,9 +1,9 @@
 import { useState, useCallback, useMemo, type ReactNode } from 'react'
 import {
-  PAIRS_PER_SEGMENT, describeSegment,
+  describeSegment,
   type PiSegmentStatus, type PiSegmentSummary,
 } from '@/features/pi/shared/piStats'
-import { segmentDigitRange } from '@/features/pi/shared/piSegments'
+import { segmentDigitRange, wholeSegmentCount } from '@/features/pi/shared/piSegments'
 import { PiSegmentGrid, PiSegmentDot } from '@/features/pi/shared/PiSegmentGrid'
 import { usePiSegmentSummaries } from '@/features/pi/shared/usePiSegmentStatuses'
 import { loadMemoedPiSegments } from '@/features/pi/shared/piProgress'
@@ -93,7 +93,7 @@ export function useSegmentPickerData(maxPiPairs: number, phase: unknown): {
 } {
   const summaries = usePiSegmentSummaries(maxPiPairs, phase)
   const [memoedSegs] = useState(loadMemoedPiSegments)
-  const maxSegments = Math.floor(maxPiPairs / PAIRS_PER_SEGMENT)
+  const maxSegments = wholeSegmentCount(maxPiPairs)
   // Keep `statuses` referentially stable while `summaries` is unchanged —
   // downstream consumers feed it into useMemo/useRails dep arrays, and a fresh
   // array each render would loop the rail publisher (black page).
