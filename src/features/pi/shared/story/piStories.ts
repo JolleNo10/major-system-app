@@ -107,6 +107,31 @@ export async function getStorySegs(): Promise<number[]> {
   }
 }
 
+async function writeImportedStory(record: StoredStory, seg: number): Promise<void> {
+  if (!hasIdb) throw new Error('IndexedDB is unavailable')
+  const db = await getDb()
+  const tx = db.transaction(STORY_STORE, 'readwrite')
+  const store = tx.objectStore(STORY_STORE)
+  const canonicalId = targetIdFor(seg)
+  const canonical = store.get(canonicalId)
+  canonical.onsuccess = () => {
+    if (canonical.result) {
+      store.put({ ...record, targetId: canonicalId })
+      return
+    }
+    const keys = store.getAllKeys(paddedTargetRange())
+    keys.onsuccess = () => {
+      const preferred = keys.result.find(key => typeof key === 'string' && segmentFrom(key) === seg)
+      store.put({ ...record, targetId: typeof preferred === 'string' ? preferred : record.targetId })
+    }
+  }
+  try {
+    await txDone(tx)
+  } catch (err) {
+    throw err ?? new Error('Story import was aborted')
+  }
+}
+
 async function writeStory(record: StoredStory): Promise<void> {
   if (!hasIdb) throw new Error('IndexedDB is unavailable')
   const db = await getDb()
@@ -245,13 +270,13 @@ export async function importStories(json: string): Promise<number> {
   for (const { targetId, text, imageDataUrl, ...metadata } of parsed.mnemonics) {
     if (segmentFrom(targetId) === null) throw new SyntaxError('Invalid Pi mnemonic target')
     if (!text.trim() && !imageDataUrl) continue
-    await writeStory({
+    await writeImportedStory({
       ...metadata,
       targetId,
       text,
       image: imageDataUrl ? dataUrlToBlob(imageDataUrl) : null,
       updatedAt: Date.now(),
-    })
+    }, segmentFrom(targetId)!)
     count++
   }
   return count

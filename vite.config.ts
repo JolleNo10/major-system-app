@@ -100,9 +100,9 @@ export default defineConfig({
       injectRegister: null,
       includeAssets: ['icon-32.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Majorsystemet',
-        short_name: 'Major',
-        description: 'Major System mnemonic trainer',
+        name: 'Mnemonics',
+        short_name: 'Mnemonics',
+        description: 'Mnemonic training suite',
         id: '/',
         start_url: '/',
         scope: '/',

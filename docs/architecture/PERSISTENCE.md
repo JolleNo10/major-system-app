@@ -145,6 +145,11 @@ before normal application composition.
   `pi_stories`. Listing merges both stores by segment and limits canonical reads
   to Pi's target namespace. The ordinary editor read and story indicators are
   best-effort.
+- Version-1 imports validate Pi target segments and resolve padded IDs in the
+  write transaction: canonical records take precedence, then the first existing
+  padded alias in read order, otherwise the incoming ID is retained. Imports
+  update that effective record without creating aliases or deleting historical
+  keys; sequential equivalent rows leave the last successful content visible.
 - Legacy access is read-only until an explicit user write. Lazy copying was
   rejected because both representations remain readable and copies consume
   quota and introduce write races during reads.

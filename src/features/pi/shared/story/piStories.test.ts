@@ -178,6 +178,30 @@ describe('Pi story backups', () => {
     expect(JSON.parse(await (await exportStories()).text())).toEqual({ version: 1, mnemonics: [row] })
   })
 
+  it('resolves padded imports to effective identities and applies equivalent rows in order', async () => {
+    await seed(canonicalStore, { targetId: 'pi:segment:4', text: 'Canonical old', image: null, updatedAt: 1 })
+    await seed(canonicalStore, { targetId: 'pi:segment:005', text: 'Padded old', image: null, updatedAt: 1 })
+    await seed(canonicalStore, { targetId: 'geo:country:NO', text: 'Historical', image: null, updatedAt: 2 })
+
+    const rows = [
+      { targetId: 'pi:segment:004', text: 'Canonical update', imageDataUrl: null },
+      { targetId: 'pi:segment:5', text: 'Canonical wins', imageDataUrl: null },
+      { targetId: 'pi:segment:05', text: 'Later alias update', imageDataUrl: null },
+      { targetId: 'pi:segment:005', text: 'Last row wins', imageDataUrl: null },
+    ]
+    expect(await importStories(JSON.stringify({ version: 1, mnemonics: rows }))).toBe(4)
+
+    expect(await read(canonicalStore, 'pi:segment:4')).toMatchObject({ text: 'Canonical update' })
+    expect(await read(canonicalStore, 'pi:segment:004')).toBeUndefined()
+    expect(await read(canonicalStore, 'pi:segment:005')).toMatchObject({ text: 'Last row wins' })
+    expect(await read(canonicalStore, 'pi:segment:05')).toBeUndefined()
+    expect(await read(canonicalStore, 'geo:country:NO')).toMatchObject({ text: 'Historical' })
+    expect(JSON.parse(await (await exportStories()).text()).mnemonics).toEqual([
+      { targetId: 'pi:segment:4', text: 'Canonical update', imageDataUrl: null },
+      { targetId: 'pi:segment:005', text: 'Last row wins', imageDataUrl: null },
+    ])
+  })
+
   it('imports legacy rows with missing image fields and decodes image-only rows without a MIME type', async () => {
     const json = '\uFEFF' + JSON.stringify([
       { seg: 0, text: 'Legacy text' },
