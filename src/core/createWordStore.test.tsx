@@ -76,7 +76,7 @@ describe('createWordStore layered records', () => {
     click(mount, 'batch')
     click(mount, 'trials')
     expect(state(mount).overrides).toEqual({})
-    expect(state(mount).saved).toEqual({ a: 'trial', b: 'trial-bee' })
+    expect(state(mount).saved).toEqual({ b: 'trial-bee' })
   })
 
   it('imports keys while preserving unrelated saved entries and trial overrides', () => {
