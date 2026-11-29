@@ -113,7 +113,11 @@ the ownership boundary here and in the affected feature document.
 ## PWA update ownership
 
 The app coordinator in `src/app/settings/usePwaUpdate.ts` owns update and restart
-authorization. Workbox generates the service worker and precaches offline assets.
+authorization. Normal settings and newer-data startup recovery use the same
+page-lifetime coordinator. Startup recovery allows manual checks only, and the
+gate offers no update controls during migration execution or retry. An
+application restart goes through the normal compatibility gate. Workbox
+generates the service worker and precaches offline assets.
 Worker activation and the running application build have separate lifecycles.
 Background discovery or activation alone grants no reload authorization. An
 unsolicited replacement keeps the app running and requires a manual restart

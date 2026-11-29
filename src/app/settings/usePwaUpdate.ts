@@ -1,4 +1,7 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
+
+/** Controls the launch check. Both policies register and allow manual checks. */
+type PwaUpdatePolicy = 'automatic' | 'manual-only'
 
 export type PwaUpdateStatus =
   | 'not-checked'
@@ -42,6 +45,8 @@ class PwaUpdateCoordinator {
   private ownership: 'idle' | 'updating' = 'idle'
   private operation: Promise<void> | null = null
   private initialized = false
+  private policy: PwaUpdatePolicy = 'manual-only'
+  private manualCheckRequested = false
   private reloadRequested = false
 
   constructor(private reloadPage = () => window.location.reload()) {}
@@ -53,18 +58,22 @@ class PwaUpdateCoordinator {
 
   getSnapshot = () => this.snapshot
 
-  initialize(offlineMode: boolean): void {
+  initialize(policy: PwaUpdatePolicy): void {
+    this.policy = policy
     if (this.initialized || import.meta.env.MODE === 'development') return
     this.initialized = true
     // Capture control before getRegistration() or register() yields.
     void this.getRegistration().then(() => {
-      if (!offlineMode) void this.run(false)
+      if (this.policy === 'automatic' && !this.manualCheckRequested) void this.run(false)
     }, error => {
       if (this.ownership !== 'updating') this.reportError(error)
     })
   }
 
-  check = (): Promise<void> => this.run(true)
+  check = (): Promise<void> => {
+    this.manualCheckRequested = true
+    return this.run(true)
+  }
 
   private publish(changes: Partial<PwaSnapshot>): void {
     const next = { ...this.snapshot, ...changes }
@@ -359,12 +368,13 @@ export function __setPwaReloadForTests(reload: () => void): void {
   coordinator = new PwaUpdateCoordinator(reload)
 }
 
-export function usePwaUpdate(offlineMode: boolean): PwaUpdate {
+export function usePwaUpdate(policy: PwaUpdatePolicy): PwaUpdate {
   const snapshot = useSyncExternalStore(coordinator.subscribe, coordinator.getSnapshot, coordinator.getSnapshot)
 
-  useEffect(() => {
-    coordinator.initialize(offlineMode)
-  }, [offlineMode])
+  // Publish committed policy before pending registration can complete.
+  useLayoutEffect(() => {
+    coordinator.initialize(policy)
+  }, [policy])
 
   const busy = snapshot.status === 'checking' || snapshot.status === 'installing' || snapshot.status === 'applying'
   return {

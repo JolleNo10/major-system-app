@@ -21,7 +21,7 @@ export default function App() {
   const [showStats, setShowStats] = useState(false)
   const { mode: answerMode, toggle: toggleAnswerMode } = useAnswerMode()
   const { settings } = useSettings()
-  const pwa = usePwaUpdate(settings.offlineMode)
+  const pwa = usePwaUpdate(settings.offlineMode ? 'manual-only' : 'automatic')
 
   // App mounts only after logical data compatibility has been established.
   useEffect(() => {

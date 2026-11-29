@@ -113,7 +113,12 @@ before another step can start or normal providers and feature composition can
 mount. Failures block startup and require an explicit retry. Retry reads the
 marker again and resumes from the last successfully persisted version, so each
 converter must be safe to rerun after an incomplete step. A newer saved model
-blocks startup and is never downgraded.
+blocks startup and is never downgraded. In that state, the gate offers manual
+application updates through the same app-owned PWA coordinator used by normal
+settings. Application updates leave the marker and learning data untouched, and
+a restart must pass through the compatibility gate again. The gate offers
+application updates only in the newer-data state, so they cannot interrupt
+migration execution or retry.
 
 Manual confirmation was removed because this required startup operation offers
 no meaningful user choice. Application-wide logical versioning remains in

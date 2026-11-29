@@ -2,12 +2,33 @@
 
 import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { usePwaUpdate, type PwaUpdate } from '@/app/settings/usePwaUpdate'
 import { isOverlayOpen } from '@/core/ui/overlayGuard'
 import { DataMigrationGate, type DataMigrationGateProps } from './DataMigrationGate'
 import type { AppDataMigration } from './migrationRunner'
 
+vi.mock('@/app/settings/usePwaUpdate')
+
+const checkForUpdate = vi.fn(async () => undefined)
+const pwa: PwaUpdate = {
+  status: 'not-checked',
+  busy: false,
+  restartRequired: false,
+  lastChecked: null,
+  updateError: null,
+  checkForUpdate,
+  buildTime: '',
+  buildCommit: '',
+  version: '',
+}
+
 let root: Root | null = null
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(usePwaUpdate).mockReturnValue(pwa)
+})
 
 afterEach(() => {
   act(() => root?.unmount())
@@ -58,6 +79,12 @@ function application(view: HTMLElement) {
   return view.querySelector('[data-testid="application-child"]')
 }
 
+function checkButton(view: HTMLElement) {
+  const button = [...view.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check for updates')
+  if (!button) throw new Error('Missing update action')
+  return button
+}
+
 function retryButton(view: HTMLElement) {
   const buttons = view.querySelectorAll('button')
   expect(buttons).toHaveLength(1)
@@ -99,6 +126,7 @@ describe('DataMigrationGate', () => {
     expect(application(view)).toBeNull()
     expect(view.querySelector('[role="status"]')?.textContent).toContain('Updating')
     expect(view.querySelector('button')).toBeNull()
+    expect(usePwaUpdate).not.toHaveBeenCalled()
     expect(writeVersion).not.toHaveBeenCalled()
 
     await act(async () => { conversion.resolve() })
@@ -129,11 +157,17 @@ describe('DataMigrationGate', () => {
     expect(view.querySelector('[role="alert"]')?.textContent).toContain('converter failed')
     expect(second).toHaveBeenCalledTimes(1)
 
+    expect(usePwaUpdate).not.toHaveBeenCalled()
     const retry = retryButton(view)
-    await act(async () => {
+    const resumed = deferred()
+    second.mockReturnValueOnce(resumed.promise)
+    act(() => {
       retry.click()
       retry.click()
     })
+    expect(view.querySelector('button')).toBeNull()
+    expect(usePwaUpdate).not.toHaveBeenCalled()
+    await act(async () => { resumed.resolve() })
 
     expect(first).toHaveBeenCalledTimes(1)
     expect(second).toHaveBeenCalledTimes(2)
@@ -174,13 +208,15 @@ describe('DataMigrationGate', () => {
 
     expect(migrate).toHaveBeenCalledTimes(1)
     expect(writeVersion).not.toHaveBeenCalled()
-    expect(view.querySelector('button')).toBeNull()
     if (version === 1) {
+      expect(view.querySelector('button')).toBeNull()
       expect(application(view)).not.toBeNull()
       expect(view.querySelector('[role="dialog"]')).toBeNull()
     } else {
       expect(application(view)).toBeNull()
       expect(view.querySelector('[role="alert"]')?.textContent).toContain('newer version')
+      expect(checkButton(view).disabled).toBe(false)
+      expect(usePwaUpdate).toHaveBeenCalledWith('manual-only')
     }
   })
 
@@ -193,12 +229,48 @@ describe('DataMigrationGate', () => {
 
     expect(application(view)).toBeNull()
     expect(view.querySelector('[role="alert"]')?.textContent).toContain('newer version')
-    expect(view.querySelector('button')).toBeNull()
+    const check = checkButton(view)
+    expect(usePwaUpdate).toHaveBeenCalledWith('manual-only')
+    expect(checkForUpdate).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(check)
+    act(() => check.click())
+    expect(checkForUpdate).toHaveBeenCalledOnce()
     expect(migrate).not.toHaveBeenCalled()
     expect(writeVersion).not.toHaveBeenCalled()
-    expect(document.activeElement).toBe(dialog)
+    expect(stored.value).toBe(4)
+    expect(application(view)).toBeNull()
     pressKey(dialog, 'Escape')
     expect(dialog.isConnected).toBe(true)
+  })
+
+  it.each([
+    ['checking', 'Checking'],
+    ['installing', 'Installing update'],
+    ['applying', 'Applying update'],
+  ] as const)('shows %s progress and disables the action while busy', (status, label) => {
+    vi.mocked(usePwaUpdate).mockReturnValue({ ...pwa, status, busy: true })
+    const view = renderGate({ value: 4 }, [])
+    const button = checkButton(view)
+
+    expect(view.querySelector('[role="status"]')?.textContent).toContain(label)
+    expect(button.disabled).toBe(true)
+    act(() => button.click())
+    expect(checkForUpdate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['update-ready', 'Update ready'],
+    ['restart-required', 'Restart required'],
+  ] as const)('allows a manual action in the %s state', (status, label) => {
+    vi.mocked(usePwaUpdate).mockReturnValue({ ...pwa, status, restartRequired: status === 'restart-required' })
+    const view = renderGate({ value: 4 }, [])
+    const button = checkButton(view)
+
+    expect(view.querySelector('[role="status"]')?.textContent).toBe(label)
+    expect(button.disabled).toBe(false)
+    act(() => button.click())
+    expect(checkForUpdate).toHaveBeenCalledOnce()
+    expect(application(view)).toBeNull()
   })
 
   it('offers retry when the initial marker read fails', async () => {

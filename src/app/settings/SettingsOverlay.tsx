@@ -9,6 +9,7 @@ import { masteryFastMs, RECALL_SLOW_MS } from '@/core/scoring/scoring'
 import { Overlay } from '@/app/layout/Overlay'
 import { DIGITS_PER_SEGMENT, PI_DIGIT_COUNT } from '@/features/pi'
 import { Switch } from '@/core/ui/Switch'
+import { PWA_UPDATE_STATUS_LABELS } from './pwaUpdateStatus'
 import type { PwaUpdate } from '@/app/settings/usePwaUpdate'
 
 interface Props {
@@ -30,16 +31,7 @@ export function SettingsOverlay({ onClose, pwa }: Props) {
     const d = new Date(pwa.buildTime)
     return isNaN(d.getTime()) ? pwa.buildTime : d.toLocaleString()
   })()
-  const updateStatus = ({
-    'not-checked': 'Not checked',
-    checking: 'Checking\u2026',
-    installing: 'Installing update\u2026',
-    applying: 'Applying update\u2026',
-    'up-to-date': 'Up to date',
-    'update-ready': 'Update ready',
-    'restart-required': 'Restart required',
-    failed: 'Check/update failed',
-  } as const)[pwa.status]
+  const updateStatus = PWA_UPDATE_STATUS_LABELS[pwa.status]
 
   return (
     <Overlay
