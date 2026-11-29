@@ -4,7 +4,7 @@ import { act, createElement, useState, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModeSelector, type HomeSection } from './ModeSelector'
-import type { Mode } from '@/core/types'
+import type { Mode } from '@/app/modes'
 import App from './App'
 import { SettingsProvider } from './settings/SettingsContext'
 import { PageLayoutProvider } from './layout/PageLayoutContext'
@@ -71,8 +71,21 @@ describe('ModeSelector application grouping', () => {
     mount(createElement(SelectorHarness, { onSelectMode }))
 
     expect(document.body.textContent).not.toContain('World Countries')
+    expect(document.body.textContent).toContain('Memo · Recite · Maintain · Anchors')
     act(() => findButton('Pi').click())
     expect(onSelectMode).toHaveBeenCalledWith('pi-digits')
+  })
+
+  it('preserves Systems and the Major System submenu back path', () => {
+    mount(createElement(SelectorHarness, { onSelectMode: vi.fn() }))
+    expect(document.body.textContent).toContain('Systems')
+    expect(document.body.textContent).toContain('Applications')
+    act(() => findButton('Major System').click())
+    expect(document.body.textContent).toContain('← Systems')
+    expect(document.body.textContent).toContain('Encoding')
+    act(() => findButton('Systems').click())
+    expect(document.body.textContent).toContain('Major System')
+    expect(document.body.textContent).toContain('Deck of Cards')
   })
 
   it('shows a Deck of Cards hub instead of its child decks on the front page', () => {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CARDS } from '@/core/cards'
-import type { Suit } from '@/core/cards'
+import { CARDS } from '@/features/cards/shared/cards'
+import type { Suit } from '@/features/cards/shared/cards'
 import { ALL_SUITS, clampDeckCount, loadDeckCount, loadRankRange, loadSuits, limitByRank, numbersForSuits, toggleActiveSuit } from './cardSelection'
 
 describe('card selection', () => {

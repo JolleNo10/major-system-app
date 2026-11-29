@@ -2,7 +2,7 @@ import { itemKey, loadStore } from './itemStore'
 import { medianMs, RECALL_SLOW_MS } from '@/core/scoring/scoring'
 import { recallColor } from '@/core/scoring/recallColor'
 import type { RoundStat } from '@/core/scoring/roundStats'
-import type { Direction } from '@/core/types'
+import type { Direction } from './itemStore'
 
 interface Props {
   stats: Record<string, RoundStat>

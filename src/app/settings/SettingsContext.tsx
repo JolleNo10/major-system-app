@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react'
 import { loadSettings, saveSettings, type Settings } from '@/app/settings/settings'
 
 interface SettingsContextValue {
@@ -10,13 +10,13 @@ const SettingsContext = createContext<SettingsContextValue | null>(null)
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(loadSettings)
+  const latestSettings = useRef(settings)
 
   const update = useCallback((patch: Partial<Settings>) => {
-    setSettings(prev => {
-      const next = { ...prev, ...patch }
-      saveSettings(next)
-      return next
-    })
+    const next = { ...latestSettings.current, ...patch }
+    latestSettings.current = next
+    setSettings(next)
+    saveSettings(next)
   }, [])
 
   return (

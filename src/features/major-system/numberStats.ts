@@ -1,4 +1,4 @@
-import type { Direction } from '@/core/types'
+import type { Direction } from './itemStore'
 import { loadStore, getItem, type ItemRecord } from './itemStore'
 import { medianMs, SLOW_MS, DEFAULT_EASE, MIN_EASE } from '@/core/scoring/scoring'
 

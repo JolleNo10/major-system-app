@@ -13,15 +13,15 @@ import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { shuffle, pickDistractors } from '@/core/scoring/quiz'
 import { readString, safeSet } from '@/core/storage'
 import { matchesAnswerLoose } from '@/core/answerMatch'
-import { CARDS } from '@/core/cards'
-import type { Card, Suit } from '@/core/cards'
+import { CARDS } from '@/features/cards/shared/cards'
+import type { Card, Suit } from '@/features/cards/shared/cards'
 import { PAO_FIELDS, type PaoField } from '@/features/cards/pao/paoCards'
 import { PAO_ROLE, RoleTag, RoleValue } from '@/features/cards/pao/paoRoles'
 import type { AnswerMode } from '@/core/types'
 import { loadSuits, loadRankRange, numbersForSuits, limitByRank, loadDeckCount, clampDeckCount, toggleActiveSuit } from '@/features/cards/shared/cardSelection'
 import { parseCardCode } from '@/features/cards/shared/deck'
 import { CardSuitSelector } from '@/features/cards/shared/CardSuitSelector'
-import { RankRangeSelector } from '@/core/ui/RankRangeSelector'
+import { RankRangeSelector } from '@/features/cards/shared/RankRangeSelector'
 
 const CARD_BY_NUMBER = new Map(CARDS.map(c => [c.number, c]))
 

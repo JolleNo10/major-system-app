@@ -49,9 +49,6 @@ export const MASTERY_FACTOR_MIN = 1
 export const MASTERY_FACTOR_MAX = 2.5
 export const MASTERY_FACTOR_STEP = 0.1
 
-export const MAX_PI_DIGITS_MIN  = 20
-export const MAX_PI_DIGITS_STEP = 20
-
 export function loadSettings(): Settings {
   const {
     masteryLatencyFactor = DEFAULT_SETTINGS.masteryLatencyFactor,

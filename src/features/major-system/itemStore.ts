@@ -1,6 +1,7 @@
-import type { Direction } from '@/core/types'
 import { safeSet } from '@/core/storage'
 import { DEFAULT_SM2_STATE, type Sm2State } from '@/core/scoring/sm2'
+
+export type Direction = 'enc' | 'dec'
 
 export interface ItemRecord extends Sm2State {
   correct: number

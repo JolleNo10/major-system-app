@@ -1,7 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useOverlay } from '@/app/layout/useOverlay'
 import {
-  usePageLayoutPresentationMode,
   usePageRails,
   usePageHeader,
 } from '@/app/layout/PageLayoutContext'
@@ -29,31 +28,24 @@ const TOGGLE_CLS =
 export function PageLayout({ children }: { children: ReactNode }) {
   const { left, right, leftLabel = 'Stats', rightLabel = 'Tools' } = usePageRails()
   const header = usePageHeader()
-  const presentation = usePageLayoutPresentationMode()
-  const expanded = presentation === 'expanded-center'
   const [openDrawer, setOpenDrawer] = useState<'left' | 'right' | null>(null)
-
-  useLayoutEffect(() => {
-    if (expanded) setOpenDrawer(null)
-  }, [expanded])
 
   return (
     <div
       data-page-layout
-      data-page-layout-presentation={presentation}
       className="w-full"
     >
       {/* Header chrome — spans the center-column width, centered, above the rail
           row. Keeping it out of the grid lets the rails top-align with the body
           content rather than with the chrome. */}
-      {header && !expanded && (
+      {header && (
         <div className="mx-auto w-full max-w-2xl">
           {header}
         </div>
       )}
 
       {/* Narrow-screen toggles — one per registered rail. */}
-      {!expanded && (left || right) && (
+      {(left || right) && (
         <div className="flex justify-center gap-2 mb-4 xl:hidden">
           {left && (
             <button onClick={() => setOpenDrawer('left')} className={TOGGLE_CLS}>
@@ -74,22 +66,19 @@ export function PageLayout({ children }: { children: ReactNode }) {
           the whole track group, so surplus space splits evenly to both sides.
           items-start keeps every cell content-height (top-aligned) — without it
           the grid stretches the rails to the center's full height. */}
-      <div className={expanded
-        ? 'grid w-full min-w-0 items-start justify-center gap-6 px-4 xl:px-8 grid-cols-[minmax(0,1fr)]'
-        : 'grid w-full items-start justify-center gap-6 grid-cols-[minmax(0,42rem)] xl:grid-cols-[minmax(0,18rem)_42rem_minmax(0,18rem)]'}
-      >
+      <div className="grid w-full items-start justify-center gap-6 grid-cols-[minmax(0,42rem)] xl:grid-cols-[minmax(0,18rem)_42rem_minmax(0,18rem)]">
         {/* Gutters are plain blocks so the rail fills the gutter width and sits
             right beside the center (connected), and stays as tall as its own
             content. Only real columns at xl. */}
-        <div className={expanded ? 'hidden' : 'hidden min-w-0 xl:block'}>{left}</div>
-        <div className={expanded ? 'min-w-0 w-full' : 'min-w-0'}>{children}</div>
-        <div className={expanded ? 'hidden' : 'hidden min-w-0 xl:block'}>{right}</div>
+        <div className="hidden min-w-0 xl:block">{left}</div>
+        <div className="min-w-0">{children}</div>
+        <div className="hidden min-w-0 xl:block">{right}</div>
       </div>
 
-      {!expanded && openDrawer === 'left' && left && (
+      {openDrawer === 'left' && left && (
         <Drawer side="left" label={leftLabel} onClose={() => setOpenDrawer(null)}>{left}</Drawer>
       )}
-      {!expanded && openDrawer === 'right' && right && (
+      {openDrawer === 'right' && right && (
         <Drawer side="right" label={rightLabel} onClose={() => setOpenDrawer(null)}>{right}</Drawer>
       )}
     </div>

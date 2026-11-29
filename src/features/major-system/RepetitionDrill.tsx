@@ -9,7 +9,8 @@ import { HintButton } from '@/features/major-system/HintButton'
 import { isOverlayOpen } from '@/core/ui/overlayGuard'
 import { buildEncOptions, buildDecOptions } from '@/core/scoring/quiz'
 import { matchesAnswer, matchesNumber } from '@/core/answerMatch'
-import type { AnswerMode, Direction } from '@/core/types'
+import type { AnswerMode } from '@/core/types'
+import type { Direction } from './itemStore'
 
 interface QueueItem { dir: Direction; num: string }
 

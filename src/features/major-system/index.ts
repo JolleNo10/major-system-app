@@ -20,3 +20,5 @@ export { WORDS } from '@/features/major-system/words'
 export { getStats, getDueCount } from './majorStats'
 export { rankByWeakness } from './numberStats'
 export { clearSchedules } from './itemStore'
+
+export type { Direction } from './itemStore'

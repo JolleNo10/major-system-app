@@ -1,27 +1,26 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react'
 import type { WordRow } from '@/core/wordsCsv'
 import { safeSet, safeRemove } from '@/core/storage'
 
 // Generic 3-layer word store, each layer overriding the one above:
-//   shipped (factory defaults)  →  saved (localStorage)  →  trial overrides (localStorage)
-// "trial" edits are yellow/pending; persist() folds them into "saved" (committed).
-// Used for both the Major System list (WordsContext) and the Themed Deck list (CardWordsContext).
-
+//   shipped (factory defaults) → saved (localStorage) → trial overrides (localStorage)
 export type Words = Record<string, string>
 
 export interface WordStoreValue {
-  words: Words                 // effective (shipped + saved + trials)
-  shipped: Words               // factory defaults
-  saved: Words                 // committed customizations
-  overrides: Words             // trial edits (pending)
+  words: Words
+  shipped: Words
+  saved: Words
+  overrides: Words
   setOverride: (key: string, value: string) => void
   resetOverride: (key: string) => void
-  resetTrials: () => void      // discard all pending trial edits
-  persist: () => void          // fold trials into saved
-  resetFactory: () => void     // clear saved + trials → back to shipped
+  resetTrials: () => void
+  persist: () => void
+  resetFactory: () => void
   importSaved: (rows: WordRow[]) => void
-  importEffective: (map: Words) => void  // fold a key→effective map into saved
+  importEffective: (map: Words) => void
 }
+
+interface Snapshot { saved: Words; overrides: Words }
 
 function load(key: string): Words {
   try {
@@ -41,78 +40,85 @@ export function createWordStore(shipped: Words, savedKey: string, overridesKey: 
   const Ctx = createContext<WordStoreValue | null>(null)
 
   function Provider({ children }: { children: ReactNode }) {
-    const [overrides, setOverrides] = useState<Words>(() => load(overridesKey))
-    const [saved, setSaved] = useState<Words>(() => load(savedKey))
+    const [snapshot, setSnapshot] = useState<Snapshot>(() => ({
+      saved: load(savedKey),
+      overrides: load(overridesKey),
+    }))
+    const latest = useRef(snapshot)
 
-    const words = { ...shipped, ...saved, ...overrides }
-
-    const updateOverrides = useCallback((fn: (prev: Words) => Words) => {
-      setOverrides(prev => { const next = fn(prev); persistMap(overridesKey, next); return next })
-    }, [])
-    const updateSaved = useCallback((fn: (prev: Words) => Words) => {
-      setSaved(prev => { const next = fn(prev); persistMap(savedKey, next); return next })
+    // All operations derive one authoritative immutable snapshot. The ref is
+    // advanced synchronously so sequential updates in one React batch compose.
+    const commit = useCallback((next: Snapshot) => {
+      latest.current = next
+      setSnapshot(next)
     }, [])
 
     const setOverride = useCallback((key: string, value: string) => {
-      updateOverrides(prev => ({ ...prev, [key]: value }))
-    }, [updateOverrides])
+      const current = latest.current
+      const next = { ...current, overrides: { ...current.overrides, [key]: value } }
+      commit(next)
+      persistMap(overridesKey, next.overrides)
+    }, [commit])
 
     const resetOverride = useCallback((key: string) => {
-      updateOverrides(prev => { const next = { ...prev }; delete next[key]; return next })
-    }, [updateOverrides])
+      const current = latest.current
+      const overrides = { ...current.overrides }
+      delete overrides[key]
+      const next = { ...current, overrides }
+      commit(next)
+      persistMap(overridesKey, overrides)
+    }, [commit])
 
     const resetTrials = useCallback(() => {
-      setOverrides({}); safeRemove(overridesKey)
-    }, [])
+      const next = { ...latest.current, overrides: {} }
+      commit(next)
+      persistMap(overridesKey, next.overrides)
+    }, [commit])
 
     const persist = useCallback(() => {
-      setOverrides(trials => {
-        // Fold each trial into saved; a trial equal to the shipped default clears saved.
-        setSaved(prevSaved => {
-          const next = { ...prevSaved }
-          for (const [k, v] of Object.entries(trials)) {
-            if (v === shipped[k]) delete next[k]
-            else next[k] = v
-          }
-          persistMap(savedKey, next)
-          return next
-        })
-        safeRemove(overridesKey)
-        return {}
-      })
-    }, [])
+      const current = latest.current
+      const saved = { ...current.saved }
+      for (const [key, value] of Object.entries(current.overrides)) {
+        if (value === shipped[key]) delete saved[key]
+        else saved[key] = value
+      }
+      const next = { saved, overrides: {} }
+      commit(next)
+      persistMap(savedKey, saved)
+      persistMap(overridesKey, next.overrides)
+    }, [commit])
 
     const resetFactory = useCallback(() => {
-      setOverrides({}); safeRemove(overridesKey)
-      setSaved({}); safeRemove(savedKey)
-    }, [])
+      const next = { saved: {}, overrides: {} }
+      commit(next)
+      persistMap(savedKey, next.saved)
+      persistMap(overridesKey, next.overrides)
+    }, [commit])
 
-    // Fold a key→effective map into saved: a value equal to shipped clears its
-    // saved entry; any pending trial for a folded key is dropped so the folded
-    // value becomes effective. Shared by CSV import (both word and sound-key).
     const importEffective = useCallback((map: Words) => {
-      updateSaved(prev => {
-        const next = { ...prev }
-        for (const [k, v] of Object.entries(map)) {
-          if (v === shipped[k]) delete next[k]
-          else next[k] = v
-        }
-        return next
-      })
-      updateOverrides(prev => {
-        const next = { ...prev }
-        for (const k of Object.keys(map)) delete next[k]
-        return next
-      })
-    }, [updateSaved, updateOverrides])
+      const current = latest.current
+      const saved = { ...current.saved }
+      const overrides = { ...current.overrides }
+      for (const [key, value] of Object.entries(map)) {
+        if (value === shipped[key]) delete saved[key]
+        else saved[key] = value
+        delete overrides[key]
+      }
+      const next = { saved, overrides }
+      commit(next)
+      persistMap(savedKey, saved)
+      persistMap(overridesKey, overrides)
+    }, [commit])
 
     const importSaved = useCallback((rows: WordRow[]) => {
-      importEffective(Object.fromEntries(rows.map(r => [r.number, r.custom || r.def])))
+      importEffective(Object.fromEntries(rows.map(row => [row.number, row.custom || row.def])))
     }, [importEffective])
+
+    const words = { ...shipped, ...snapshot.saved, ...snapshot.overrides }
 
     return (
       <Ctx.Provider value={{
-        words, shipped, saved, overrides,
+        words, shipped, saved: snapshot.saved, overrides: snapshot.overrides,
         setOverride, resetOverride, resetTrials, persist, resetFactory, importSaved, importEffective,
       }}>
         {children}

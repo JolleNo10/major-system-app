@@ -37,8 +37,9 @@ their data shapes allow it.
   and Themed wrapper.
 - `pao/` — PAO data/parser/provider/editor, Encode/Decode learning and triple
   progression, role presentation, and its independent Deck Memo controller.
-- `core/cards.ts` — generic 52-card identity/rank/suit primitives used across
-  flavors; no flavor semantics.
+- `shared/cards.ts` — stable 52-card identity/rank/suit primitives, including
+  numbering and rank-index mapping. `shared/RankRangeSelector.tsx` owns the
+  inclusive two-click rank-range UI and reset action.
 
 ## Decision rules
 
@@ -50,8 +51,10 @@ their data shapes allow it.
   engine.
 - PAO may seed Person fields from Themed effective values, but seeding writes
   only PAO state and never mutates the Themed list.
-- Generic card identity, round scheduling, answer UI, overlays, and layered
-  record mechanics stay with their existing core/app owners.
+- Shared scheduling, answer UI, overlays, and layered-record mechanics stay
+  with their existing core/app owners. Card identity and rank selection remain
+  Cards-owned because their remaining consumers are all within Cards; promoting
+  them to core was rejected because there is no non-Cards consumer.
 
 ## Dependencies
 
@@ -60,8 +63,8 @@ Unless stated otherwise, arrows mean dependency:
 ```mermaid
 flowchart TD
     Themed["themed/"] --> Shared
-    PAO["pao/"] --> CardsCore["core/cards"]
-    Shared --> CardsCore
+    PAO["pao/"] --> Shared
+    Shared --> CardPrimitives["shared/cards.ts and RankRangeSelector"]
     PAO --> Themed
 ```
 
@@ -83,13 +86,15 @@ reset, or import/export behavior.
 ## Public boundary
 
 Outside code imports `ThemedCardsDrill`, `PaoCardsDrill`, and the providers
-needed by app composition from `@/features/cards`. Flavor stores,
+needed by app composition from `@/features/cards`. `useCardWords`, card
+primitives, and `RankRangeSelector` remain internal; `useCardWords` consumers
+are inside Cards. Flavor stores,
 parsers, role helpers, and drill engines remain internal.
 
 ## Invariants
 
-- Card identity/rank/suit comes from `core/cards.ts`; flavor content does not
-  redefine the deck.
+- Card identity/rank/suit and rank selection come from `shared/cards.ts` and
+  `shared/RankRangeSelector.tsx`; flavor content does not redefine the deck.
 - Themed and PAO editable stores are independent.
 - PAO fields use composite `<NN>:person|action|object` keys and consistent role
   semantics/presentation.
@@ -104,6 +109,8 @@ parsers, role helpers, and drill engines remain internal.
 - `src/features/cards/index.ts`
 - `src/features/cards/shared/CardsDrill.tsx`
 - `src/features/cards/shared/DeckMemoDrill.tsx`
+- `src/features/cards/shared/cards.ts`
+- `src/features/cards/shared/RankRangeSelector.tsx`
 - `src/features/cards/shared/cardSelection.ts`
 - `src/features/cards/shared/deck.ts`
 - `src/features/cards/shared/deckMemoHistory.ts`

@@ -18,7 +18,8 @@ import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { applyRoundAttempt, type RoundStat } from '@/core/scoring/roundStats'
 import { useAnswerTimer } from '@/core/scoring/useAnswerTimer'
 import { useSettings } from '@/app/settings/SettingsContext'
-import type { AnswerMode, Direction } from '@/core/types'
+import type { AnswerMode } from '@/core/types'
+import type { Direction } from './itemStore'
 
 export interface DrillQuestion {
   number: string          // underlying 00–99 key (for recording + exclude)

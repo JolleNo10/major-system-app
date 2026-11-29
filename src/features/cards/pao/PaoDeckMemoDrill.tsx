@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { Card } from '@/core/cards'
+import type { Card } from '@/features/cards/shared/cards'
 import type { PaoCard } from '@/features/cards/pao/paoCards'
 import { groupTriples, roleAt } from '@/features/cards/pao/triples'
 import { RoleTag, RoleValue } from '@/features/cards/pao/paoRoles'

@@ -5,7 +5,7 @@
 // shipped seed. Independent of the Themed Deck list (cardWords.csv).
 import raw from '@/features/cards/pao/paoCards.csv?raw'
 import { parsePaoCsv } from '@/features/cards/pao/paoCsv'
-import { CARD_NUMBERS } from '@/core/cards'
+import { CARD_NUMBERS } from '@/features/cards/shared/cards'
 
 export interface PaoCard {
   number: string   // '01'..'52'

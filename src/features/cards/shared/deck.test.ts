@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CARDS } from '@/core/cards'
+import { CARDS } from '@/features/cards/shared/cards'
 import { buildDeck, parseCardCode } from './deck'
 
 describe('shared deck utilities', () => {

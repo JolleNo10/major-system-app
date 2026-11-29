@@ -33,10 +33,12 @@ from `src/app/modes.tsx`.
 ## Top-level ownership
 
 - `src/app/` owns composition, global settings, page layout, overlays, and the
-  mode registry.
+  mode registry. The registry defines drill identities and derives `DrillMode`
+  and `Mode`; a separate handwritten mode union is rejected because it would
+  duplicate the source and could drift.
 - `src/core/` owns neutral IndexedDB infrastructure, shared scoring algorithms,
-  opaque attempt evidence, localStorage helpers, card primitives, CSV support,
-  and reusable UI. `src/core/indexedDb.ts` owns the shared database connection
+  opaque attempt evidence, localStorage helpers, CSV support, and reusable UI.
+  `src/core/indexedDb.ts` owns the shared database connection
   and schema version.
 - `src/features/` owns product-domain data, rules, workflows, and feature-local
   persistence adapters, including learning records, statistics, eligibility,
@@ -65,44 +67,32 @@ entries may call converters through feature root barrels. The owning features
 retain conversion semantics. See [PERSISTENCE.md](PERSISTENCE.md) for the
 marker and bootstrap contracts.
 
-`PageLayout` provides a standard fixed-center layout with optional side rails
-and one transient expanded-center presentation. In standard presentation the
-center remains 42rem / 672px at `xl+`, with the existing symmetric rail gutters
-and responsive drawers. In expanded-center presentation the same center uses
-the available page width, while PageLayout suppresses the registered layout
-header, both rail columns, and their drawer/toggle presentation. The semantic
-default for those regions is:
+`PageLayout` provides a fixed-center layout with optional side rails. The center
+remains 42rem / 672px at `xl+`, with symmetric `minmax(0,18rem)` side gutters,
+and the existing responsive breakpoint and narrow-screen drawers. Registered
+header chrome sits above the rail row. Feature views publish header and rails
+through `useLayoutHeader` and `useRails`; publishers clear their slots on
+unmount. The standard layout is the only supported presentation. Expanded-center
+was removed because no active workflow published it; retaining its presentation
+state and API would add an unsupported application contract. Widening the
+standard center was rejected because its fixed width preserves cross-mode
+alignment and reading density.
 
-- left rail — feature-local navigation context, scope, state, progress, and
-  sequence;
-- center — the active task and focal content;
-- right rail — supporting material and tools.
-
-Feature workflow state determines the current rail composition. Feature-owned
-rail composition publishes the appropriate capabilities through `useRails`, and
-the current view may publish the generic transient presentation through
-`usePageLayoutPresentation`. `PageLayout` owns center geometry, rail geometry,
-responsive presentation, and presentation cleanup; it remains unaware of
-feature workflow concepts such as recall or learning phases. Expanded-center is
-not browser fullscreen and is not persisted.
-
-Expansion is one semantic mode switch, not a set of independent flags such as
-`wide`, `hideLeftRail`, and `fullscreen`. The 42rem standard center is retained
-deliberately: it keeps cross-mode alignment and ordinary reading density, so
-expansion stays explicit and transient rather than becoming the default width.
-The browser Fullscreen API was rejected for this — the requirement is an
-expanded application layout inside the existing window, and fullscreen
-lifecycle and permission handling would add complexity without addressing
-layout ownership. Mode-level width was part of the ownership conflict that
-`PageLayout` exists to resolve and cannot express transient expansion inside a
-mounted workflow; a feature-specific wide layout is equally excluded, because
-`PageLayout` remains feature- and workflow-agnostic.
 The layout slot context separates read access (used by `PageLayout`) from the
-stable write channel used by `useRails`, `useLayoutHeader`, and
-`usePageLayoutPresentation`, so publishing a slot cannot re-render the
-component that publishes it. Publishers still pass
-stable dependency values to avoid unnecessary re-registration; provider-boundary
-tests cover accidental dependency recreation and real feature transitions.
+stable write channel used by `useRails` and `useLayoutHeader`, so publishing a
+slot cannot re-render the publishing component. Publishers still pass stable
+dependency values to avoid unnecessary re-registration; provider-boundary tests
+cover accidental dependency recreation and real feature transitions.
+
+Core contains shared mechanisms rather than product-specific identities. Card
+identity/rank primitives and rank selection belong to `cards/shared/` because
+their only remaining consumers are Cards; Major System encoding/decoding
+`Direction` belongs to the Major System item store. Keeping those identities in
+core was rejected because no non-owning feature needs them.
+
+App settings retain their existing persistence boundary. Pi exposes only
+`PI_DIGIT_COUNT` and `DIGITS_PER_SEGMENT` for settings presentation; exposing its
+full dataset to the app is rejected because the overlay needs geometry only.
 
 Unless a diagram says otherwise, an arrow means the source depends on or uses
 the target. The primary dependency direction is:
@@ -126,7 +116,7 @@ the ownership boundary here and in the affected feature document.
 | --- | --- | --- |
 | `major-system/` | Sound-key and 00–99 word training, item schedules, and statistics | `@/features/major-system` |
 | `pi/` | Memo, Recite, Anchors, and Maintain workflows for Pi | `@/features/pi` |
-| `cards/` | Themed and PAO card systems | `@/features/cards` |
+| `cards/` | Themed and PAO card systems, including card identities and rank selection | `@/features/cards` |
 
 World Countries now belongs to a separate application. Keeping a disabled
 geography mode in Memo would leave its runtime and workflows in two products.
@@ -165,6 +155,8 @@ boundary should load only the documents for the affected features.
 - `src/app/main.tsx`
 - `src/app/App.tsx`
 - `src/app/modes.tsx`
+- `src/features/cards/shared/cards.ts`
+- `src/features/cards/shared/RankRangeSelector.tsx`
 - `src/core/indexedDb.ts`
 - `src/core/scoring/attemptStore.ts`
 - `src/core/ui/WordListGrid.tsx`

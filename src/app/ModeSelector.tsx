@@ -1,4 +1,4 @@
-import type { Mode } from '@/core/types'
+import type { Mode } from '@/app/modes'
 import { MODE_ENTRIES, type DrillMode, type ModeDef } from '@/app/modes'
 import { getStats, getDueCount, WORDS } from '@/features/major-system'
 
@@ -144,13 +144,12 @@ function CardDeckButton({ onSelect }: { onSelect: () => void }) {
 }
 
 export function ModeSelector({ onSelectMode, section, onSectionChange }: Props) {
-  const stats = getStats()
-  const entries = Object.values(stats)
-  const total = entries.reduce((s, e) => s + e.correct + e.wrong, 0)
-  const correct = entries.reduce((s, e) => s + e.correct, 0)
-  const dueCount = getDueCount(ALL_NUMS)
+  const dueCount = section === 'cards' ? 0 : getDueCount(ALL_NUMS)
 
   if (section === 'major-system') {
+    const entries = Object.values(getStats())
+    const total = entries.reduce((s, e) => s + e.correct + e.wrong, 0)
+    const correct = entries.reduce((s, e) => s + e.correct, 0)
     return (
       <MajorSystemDrills
         onSelectMode={onSelectMode}

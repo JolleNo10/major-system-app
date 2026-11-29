@@ -22,22 +22,16 @@ export interface RailConfig {
   rightLabel?: string
 }
 
-export type PageLayoutPresentation = 'standard' | 'expanded-center'
-
-const STANDARD_PRESENTATION: PageLayoutPresentation = 'standard'
-
 const EMPTY_RAILS: RailConfig = {}
 
 interface PageLayoutReadContext {
   rails: RailConfig
   header: ReactNode
-  presentation: PageLayoutPresentation
 }
 
 interface PageLayoutWriteContext {
   setRails: (rails: RailConfig) => void
   setHeader: (header: ReactNode) => void
-  setPresentation: (presentation: PageLayoutPresentation) => void
 }
 
 const PageLayoutReadCtx = createContext<PageLayoutReadContext | null>(null)
@@ -46,16 +40,15 @@ const PageLayoutWriteCtx = createContext<PageLayoutWriteContext | null>(null)
 export function PageLayoutProvider({ children }: { children: ReactNode }) {
   const [rails, setRails] = useState<RailConfig>(EMPTY_RAILS)
   const [header, setHeader] = useState<ReactNode>(null)
-  const [presentation, setPresentation] = useState<PageLayoutPresentation>(STANDARD_PRESENTATION)
   // Publishers receive a separate, stable context so publishing a slot does
   // not re-render the component that owns that slot. Callers memoize their
   // published values with standard React Hooks before writing to this context.
   const readValue = useMemo<PageLayoutReadContext>(
-    () => ({ rails, header, presentation }),
-    [rails, header, presentation],
+    () => ({ rails, header }),
+    [rails, header],
   )
   const writeValue = useMemo<PageLayoutWriteContext>(
-    () => ({ setRails, setHeader, setPresentation }),
+    () => ({ setRails, setHeader }),
     [],
   )
   return (
@@ -87,11 +80,6 @@ export function usePageHeader(): ReactNode {
   return usePageLayoutRead().header
 }
 
-/** PageLayout reads the transient presentation requested by the current view. */
-export function usePageLayoutPresentationMode(): PageLayoutPresentation {
-  return usePageLayoutRead().presentation
-}
-
 /**
  * Register the rails for the current view. Callers should pass a value created
  * by `useMemo` so fresh ReactNodes do not cause unnecessary slot updates.
@@ -117,18 +105,4 @@ export function useLayoutHeader(node: ReactNode): void {
     setHeader(node)
     return () => setHeader(null)
   }, [node, setHeader])
-}
-
-/**
- * Register the transient PageLayout presentation for the current view. The
- * owner is returned to standard presentation automatically when it unmounts.
- */
-export function usePageLayoutPresentation(
-  presentation: PageLayoutPresentation,
-): void {
-  const { setPresentation } = usePageLayoutWrite()
-  useLayoutEffect(() => {
-    setPresentation(presentation)
-    return () => setPresentation(STANDARD_PRESENTATION)
-  }, [presentation, setPresentation])
 }

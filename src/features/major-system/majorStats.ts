@@ -1,4 +1,5 @@
-import type { Direction, AnswerMode } from '@/core/types'
+import type { AnswerMode } from '@/core/types'
+import type { Direction } from './itemStore'
 import {
   itemKey, loadStore, saveStore, getItem, setItem, type ItemRecord,
 } from './itemStore'

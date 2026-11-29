@@ -13,13 +13,13 @@ import { useDelayedAdvance } from '@/core/scoring/useDelayedAdvance'
 import { shuffle, pickDistractors } from '@/core/scoring/quiz'
 import { readString, safeSet } from '@/core/storage'
 import { matchesAnswer } from '@/core/answerMatch'
-import { CARDS } from '@/core/cards'
-import type { Card, Suit } from '@/core/cards'
+import { CARDS } from '@/features/cards/shared/cards'
+import type { Card, Suit } from '@/features/cards/shared/cards'
 import type { AnswerMode } from '@/core/types'
 import { DeckMemoDrill } from '@/features/cards/shared/DeckMemoDrill'
 import { loadSuits, loadRankRange, numbersForSuits, limitByRank, loadDeckCount, clampDeckCount, toggleActiveSuit } from '@/features/cards/shared/cardSelection'
 import { CardSuitSelector } from '@/features/cards/shared/CardSuitSelector'
-import { RankRangeSelector } from '@/core/ui/RankRangeSelector'
+import { RankRangeSelector } from '@/features/cards/shared/RankRangeSelector'
 
 const DRILL_TYPES = ['card-to-word', 'deck-memo'] as const
 type CardsDrillType = typeof DRILL_TYPES[number]

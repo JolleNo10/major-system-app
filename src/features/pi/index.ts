@@ -6,5 +6,5 @@
 // is internal. Keep this surface small.
 
 export { PiDrill } from '@/features/pi/PiDrill'
-export { PI_PAIRS } from '@/features/pi/shared/piDigits'
+export { DIGITS_PER_SEGMENT, PI_DIGIT_COUNT } from '@/features/pi/shared/piSegments'
 export { bestFromStartReach, bestReach, loadPiSessions, type PiPositionStat, type PiSession, rankPiPositions } from '@/features/pi/shared/piStats'

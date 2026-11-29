@@ -1,5 +1,5 @@
-import { CARDS } from '@/core/cards'
-import type { Card, Suit } from '@/core/cards'
+import { CARDS } from '@/features/cards/shared/cards'
+import type { Card, Suit } from '@/features/cards/shared/cards'
 import { shuffle } from '@/core/scoring/quiz'
 
 export const SUIT_LETTERS: Record<string, Suit> = { C: '♣', D: '♦', H: '♥', S: '♠' }

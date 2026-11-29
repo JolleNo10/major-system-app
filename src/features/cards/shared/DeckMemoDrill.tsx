@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { Card } from '@/core/cards'
+import type { Card } from '@/features/cards/shared/cards'
 import { matchesAnswer } from '@/core/answerMatch'
 import { DeckMemoResult } from '@/features/cards/shared/DeckMemoResult'
 import { CardFace } from '@/features/cards/shared/CardFace'

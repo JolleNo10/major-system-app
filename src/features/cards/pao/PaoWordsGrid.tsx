@@ -3,8 +3,8 @@ import { usePaoStore } from '@/features/cards/pao/PaoCardsContext'
 import { useCardWords } from '@/features/cards/themed/CardWordsContext'
 import { paoKey, PAO_FIELDS, type PaoField } from '@/features/cards/pao/paoCards'
 import { parsePaoCsv, serializePaoCsv, type PaoRow } from '@/features/cards/pao/paoCsv'
-import { CARDS } from '@/core/cards'
-import type { Suit } from '@/core/cards'
+import { CARDS } from '@/features/cards/shared/cards'
+import type { Suit } from '@/features/cards/shared/cards'
 
 interface Layered { def: string; custom: string }
 

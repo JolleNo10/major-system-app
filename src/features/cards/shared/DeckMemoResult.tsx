@@ -1,4 +1,4 @@
-import type { Card } from '@/core/cards'
+import type { Card } from '@/features/cards/shared/cards'
 import { bestRun, filterHistory, fmtDate, fmtDuration, rankLabel, runPct, suitKey, type DeckMemoRun } from './deckMemoHistory'
 
 export function DeckMemoResult({

@@ -29,8 +29,9 @@ IndexedDB connection.
 
 - `PiDrill.tsx` composes Memo, Recite, and Maintain, owns persisted tab and
   maximum-range selection, and publishes header chrome.
-- `index.ts` exposes `PiDrill`, `PI_PAIRS`, selected Pi stats, and Pi adapters
-  used by app/shared consumers.
+- `index.ts` exposes `PiDrill`, selected Pi stats, and read-only
+  `PI_DIGIT_COUNT`/`DIGITS_PER_SEGMENT` geometry for the app settings overlay.
+  The Pi dataset remains internal.
 - `memo/PiMemoTab.tsx`, `recite/PiReciteTab.tsx`, and
   `maintain/PiMaintainTab.tsx` are workflow entries.
 - `shared/PiNumberQuiz.tsx` is the reusable Pi answer/result seam.
@@ -97,8 +98,11 @@ Major System word provider through `@/features/major-system`.
 - `core/scoring` supplies attempts, SM-2, timing, and quiz helpers.
 - Pi story persistence uses the shared IndexedDB connection and transaction
   helpers directly from `core/indexedDb.ts`.
-- app settings supply maximum digits, answer batch size, and maintenance batch
-  size; app layout contracts receive Pi header/rail content.
+- app settings own maximum digits, answer batch size, and maintenance batch
+  size; the Pi public boundary supplies only available digit count and segment
+  geometry needed by settings presentation. App layout contracts receive Pi
+  header/rail content. Exposing the full Pi dataset for settings was rejected
+  because the app only needs these read-only geometry values.
 
 ## Persistence
 
@@ -125,10 +129,11 @@ Load [PERSISTENCE.md](../PERSISTENCE.md) before modifying any of these.
 
 ## Public boundary
 
-Outside code imports from `@/features/pi`. The app consumes `PiDrill`, Pi digits,
-and selected statistics. Internal workflow stores, story
-implementations, segment components, and scheduling helpers remain private
-unless a concrete external consumer requires them.
+Outside code imports from `@/features/pi`. The app consumes `PiDrill`, selected
+statistics, and the read-only `PI_DIGIT_COUNT` and `DIGITS_PER_SEGMENT` geometry
+needed by its settings overlay. `PI_PAIRS` remains internal. Internal workflow
+stores, story implementations, segment components, and scheduling helpers
+remain private unless a concrete external consumer requires them.
 
 ## Invariants
 
@@ -153,8 +158,8 @@ unless a concrete external consumer requires them.
   first answer starts the chain and later answers measure transitions.
 - Story records contain freeform text and at most one image. Empty records are
   deleted/skipped and object URLs are revoked.
-- `PI_PAIRS` remains fixed-width and settings-derived maximum ranges never
-  exceed available data.
+- `PI_PAIRS` remains internal and fixed-width; `PI_DIGIT_COUNT` derives from
+  its length, and settings-derived maximum ranges never exceed available data.
 
 ## Source anchors
 
@@ -162,6 +167,7 @@ unless a concrete external consumer requires them.
 - `src/features/pi/index.ts`
 - `src/features/pi/shared/PiNumberQuiz.tsx`
 - `src/features/pi/shared/piSegments.ts`
+- `src/features/pi/shared/piDigits.ts`
 - `src/features/pi/shared/piStats.ts`
 - `src/features/pi/shared/story/piStories.ts`
 - `src/features/pi/memo/imageResize.ts`

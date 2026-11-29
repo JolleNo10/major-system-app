@@ -1,4 +1,4 @@
-import type { Card } from '@/core/cards'
+import type { Card } from '@/features/cards/shared/cards'
 
 export function CardFace({ card, variant = 'themed', className = '' }: {
   card: Card

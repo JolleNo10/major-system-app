@@ -33,7 +33,8 @@ does not own Pi's sequencing or workflows.
 - `WordNumberDrill` plus thin Encode/Decode wrappers — word-number practice.
 - Sequence, sound-key, reverse-sound-key, speed, weak-spots, and repetition
   files — their mode-specific orchestration.
-- `itemStore.ts` owns item identities and records with SM-2 scheduling state,
+- `itemStore.ts` owns `Direction` (`enc`/`dec`), encoding/decoding item
+  identities, and records with SM-2 scheduling state,
   correct/wrong counts, rolling recall latencies, and hint counts.
 - `majorStats.ts` records answers, updates item records and schedules, and owns
   aggregate per-number statistics, repetition eligibility, and queue order.
@@ -80,8 +81,9 @@ import/export changes.
 `@/features/major-system` exposes app modes, providers/hooks, `WORDS`, and the
 reference grid required by current consumers. The app uses `getStats` and
 `getDueCount` for totals and due counts, `rankByWeakness` for the Stats overlay,
-and `clearSchedules` for the Reference overlay reset. Item records, item
-persistence helpers, and answer recording stay feature-internal.
+and `clearSchedules` for the Reference overlay reset. `Direction` is exported
+as a type for the app statistics overlay. Item records, persistence helpers,
+and answer recording stay feature-internal.
 
 ## Invariants
 

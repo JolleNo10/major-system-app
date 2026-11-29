@@ -1,5 +1,5 @@
-import { CARDS, RANKS, rankIndex } from '@/core/cards'
-import type { Suit } from '@/core/cards'
+import { CARDS, RANKS, rankIndex } from '@/features/cards/shared/cards'
+import type { Suit } from '@/features/cards/shared/cards'
 import { readJSON, readString } from '@/core/storage'
 
 export const ALL_SUITS: Suit[] = ['♣', '♦', '♥', '♠']

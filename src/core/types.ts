@@ -1,17 +1,1 @@
-export type Mode =
-  | 'home'
-  | 'encoding'
-  | 'decoding'
-  | 'sound-key'
-  | 'reverse-sound-key'
-  | 'sequence'
-  | 'speed-round'
-  | 'weak-spots'
-  | 'repetition'
-  | 'pi-digits'
-  | 'themed-cards'
-  | 'pao-cards'
-
 export type AnswerMode = 'multiple-choice' | 'typing'
-
-export type Direction = 'enc' | 'dec'

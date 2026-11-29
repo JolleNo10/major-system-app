@@ -1,4 +1,4 @@
-import { RANKS } from '@/core/cards'
+import { RANKS } from '@/features/cards/shared/cards'
 
 export interface DeckMemoRun {
   at: number

@@ -2,13 +2,12 @@ import type { ReactNode } from 'react'
 import { useSettings } from '@/app/settings/SettingsContext'
 import {
   MASTERY_FACTOR_MIN, MASTERY_FACTOR_MAX, MASTERY_FACTOR_STEP, DEFAULT_SETTINGS,
-  MAX_PI_DIGITS_MIN, MAX_PI_DIGITS_STEP,
   MAINTAIN_BATCH_MIN, MAINTAIN_BATCH_MAX, MAINTAIN_BATCH_STEP,
   UNMASTERED_SHARE_MIN, UNMASTERED_SHARE_MAX, UNMASTERED_SHARE_STEP,
 } from '@/app/settings/settings'
 import { masteryFastMs, RECALL_SLOW_MS } from '@/core/scoring/scoring'
 import { Overlay } from '@/app/layout/Overlay'
-import { PI_PAIRS } from '@/features/pi'
+import { DIGITS_PER_SEGMENT, PI_DIGIT_COUNT } from '@/features/pi'
 import { Switch } from '@/core/ui/Switch'
 import type { PwaUpdate } from '@/app/settings/usePwaUpdate'
 
@@ -22,6 +21,7 @@ export function SettingsOverlay({ onClose, pwa }: Props) {
 
   const factor = settings.masteryLatencyFactor
   const share = settings.sessionUnmasteredShare
+  const maxPiDigits = Math.min(PI_DIGIT_COUNT, 10000)
   const limitS = (masteryFastMs(factor) / 1000).toFixed(1)
   const slowS = (RECALL_SLOW_MS / 1000).toFixed(1)
   const atSlow = masteryFastMs(factor) >= RECALL_SLOW_MS
@@ -139,16 +139,16 @@ export function SettingsOverlay({ onClose, pwa }: Props) {
             </p>
             <input
               type="range"
-              min={MAX_PI_DIGITS_MIN}
-              max={Math.min(PI_PAIRS.length * 2, 10000)}
-              step={MAX_PI_DIGITS_STEP}
+              min={DIGITS_PER_SEGMENT}
+              max={maxPiDigits}
+              step={DIGITS_PER_SEGMENT}
               value={settings.maxPiDigits}
               onChange={e => update({ maxPiDigits: +e.target.value })}
               className="w-full h-2 accent-cyan-600 cursor-pointer touch-none"
             />
             <div className="flex justify-between text-xs text-zinc-600 mt-1">
-              <span>{MAX_PI_DIGITS_MIN}</span>
-              <span>{Math.min(PI_PAIRS.length * 2, 10000)}</span>
+              <span>{DIGITS_PER_SEGMENT}</span>
+              <span>{maxPiDigits}</span>
             </div>
           </section>
 
@@ -181,7 +181,7 @@ export function SettingsOverlay({ onClose, pwa }: Props) {
             <div className="flex items-baseline justify-between mb-1">
               <h3 className="font-semibold text-zinc-100">Maintenance batch size</h3>
               <span className="text-sm font-mono tabular-nums text-cyan-300">
-                {settings.piMaintainBatchSegs} seg · {settings.piMaintainBatchSegs * 20} digits
+                {settings.piMaintainBatchSegs} seg · {settings.piMaintainBatchSegs * DIGITS_PER_SEGMENT} digits
               </span>
             </div>
             <p className="text-sm text-zinc-500 mb-4">

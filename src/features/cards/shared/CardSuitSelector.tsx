@@ -1,4 +1,4 @@
-import type { Suit } from '@/core/cards'
+import type { Suit } from '@/features/cards/shared/cards'
 import { ALL_SUITS, numbersForSuits } from './cardSelection'
 
 export function CardSuitSelector({ activeSuits, onToggleSuit }: { activeSuits: Set<Suit>; onToggleSuit: (suit: Suit) => void }) {

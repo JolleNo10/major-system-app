@@ -9,7 +9,7 @@
 // selection, deck, and Deck Memo history/presentation), themed/ (Themed data),
 // and pao/ (PAO data and independent learning/triple workflow).
 
-export { CardWordsProvider, useCardWords } from '@/features/cards/themed/CardWordsContext'
+export { CardWordsProvider } from '@/features/cards/themed/CardWordsContext'
 export { ThemedCardsDrill } from '@/features/cards/themed/ThemedCardsDrill'
 export { PaoCardsProvider } from '@/features/cards/pao/PaoCardsContext'
 export { PaoCardsDrill } from '@/features/cards/pao/PaoCardsDrill'

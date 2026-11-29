@@ -48,10 +48,16 @@ into `core/`.
 - `ui/` owns reusable answer controls and primitives. It must remain free of
   feature concepts. `overlayGuard.ts` is domain-neutral coordination used to
   suppress global answer shortcuts while an app overlay is open.
-- `cards.ts`, `wordsCsv.ts`, `answerMatch.ts`, and `types.ts` contain small
-  domain-neutral contracts used by multiple features or by core itself.
+- `wordsCsv.ts`, `answerMatch.ts`, and `types.ts` contain small shared
+  contracts. `types.ts` contains the shared `AnswerMode` contract. Card
+  primitives and rank selection belong to Cards; application mode identities
+  belong to the app registry, and Major System `Direction` belongs to Major
+  System. Keeping product identities in core was rejected because it would blur
+  ownership without a shared consumer.
 - `createWordStore.tsx` owns the generic shipped/saved/trial layered-record
-  mechanism; each feature instance owns its content and storage keys.
+  mechanism; each feature instance owns its content and storage keys. It keeps
+  saved and trial layers in one immutable snapshot and persists event-time
+  transitions outside React state updaters.
 
 ## Decision rules
 

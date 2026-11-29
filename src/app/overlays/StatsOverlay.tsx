@@ -3,7 +3,7 @@ import { rankByWeakness, useWords } from '@/features/major-system'
 import { recallColor } from '@/core/scoring/recallColor'
 import { bestFromStartReach, bestReach, loadPiSessions, type PiPositionStat, type PiSession, rankPiPositions } from '@/features/pi'
 import { Overlay, TabButton } from '@/app/layout/Overlay'
-import type { Direction } from '@/core/types'
+import type { Direction } from '@/features/major-system'
 
 interface Props {
   onClose: () => void

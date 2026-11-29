@@ -1,8 +1,8 @@
 import { WordListGrid } from '@/core/ui/WordListGrid'
 import { Overlay } from '@/app/layout/Overlay'
 import { useCardWords } from '@/features/cards/themed/CardWordsContext'
-import { CARDS, CARD_NUMBERS } from '@/core/cards'
-import type { Suit } from '@/core/cards'
+import { CARDS, CARD_NUMBERS } from '@/features/cards/shared/cards'
+import type { Suit } from '@/features/cards/shared/cards'
 
 // number → "rankSuit" (e.g. "A♠") and number → Card, for labels.
 const CARD_BY_NUMBER = new Map(CARDS.map(c => [c.number, c]))

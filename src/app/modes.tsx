@@ -1,15 +1,12 @@
 import type { ComponentType } from 'react'
-import type { Mode, AnswerMode } from '@/core/types'
+import type { AnswerMode } from '@/core/types'
 import { DecodingDrill, EncodingDrill, RepetitionDrill, ReverseSoundKeyDrill, SequenceDrill, SoundKeyDrill, SpeedRound, WeakSpots } from '@/features/major-system'
 import { PiDrill } from '@/features/pi'
 import { ThemedCardsDrill, PaoCardsDrill } from '@/features/cards'
 
 // Single source of truth for every non-home mode: its header title, the drill
-// component, and the ModeSelector card. Because it is Record<DrillMode, …>,
-// TypeScript enforces that adding a Mode wires up all three — no more keeping
-// MODE_TITLES, the App render switch, and ModeSelector's arrays in sync by hand.
-
-export type DrillMode = Exclude<Mode, 'home'>
+// component, and the ModeSelector card. The derived DrillMode and typed MODES
+// view avoid a second handwritten list that could drift.
 
 export interface ModeDef {
   title: string                                        // header title
@@ -25,7 +22,7 @@ export interface ModeDef {
 
 export const HOME_TITLE = 'Mnemonics'
 
-export const MODES: Record<DrillMode, ModeDef> = {
+const modeDefinitions = {
   encoding: {
     title: 'Encoding',
     component: EncodingDrill,
@@ -104,7 +101,7 @@ export const MODES: Record<DrillMode, ModeDef> = {
     component: PiDrill,
     group: 'application',
     emoji: '𝝅',
-    subtitle: 'Memo · Recite · Train · Anchors',
+    subtitle: 'Memo · Recite · Maintain · Anchors',
     description: 'Memorise and recite the digits of π using major system words',
     accent: 'group-hover:border-cyan-500/60 group-hover:shadow-cyan-900/20',
   },
@@ -126,6 +123,10 @@ export const MODES: Record<DrillMode, ModeDef> = {
     description: 'Every card has a person, action and object — memorise the deck in 3-card images',
     accent: 'group-hover:border-purple-500/60 group-hover:shadow-purple-900/20',
   },
-}
+} satisfies Record<string, ModeDef>
 
+export type DrillMode = keyof typeof modeDefinitions
+export type Mode = 'home' | DrillMode
+
+export const MODES: Record<DrillMode, ModeDef> = modeDefinitions
 export const MODE_ENTRIES = Object.entries(MODES) as [DrillMode, ModeDef][]

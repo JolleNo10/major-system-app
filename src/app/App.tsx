@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { initAttempts } from '@/core/scoring/attemptStore'
-import type { Mode } from '@/core/types'
+import type { Mode } from '@/app/modes'
 import { MODES, HOME_TITLE } from '@/app/modes'
 import { useAnswerMode } from '@/core/ui/useAnswerMode'
 import { useSettings } from '@/app/settings/SettingsContext'

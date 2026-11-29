@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RANKS } from '@/core/cards'
+import { RANKS } from './cards'
 
 interface Props {
   low: number   // rank index 0 (A) .. 12 (K)

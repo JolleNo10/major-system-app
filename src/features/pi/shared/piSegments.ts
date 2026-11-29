@@ -2,6 +2,7 @@ import { PI_PAIRS } from '@/features/pi/shared/piDigits'
 
 export const PAIRS_PER_SEGMENT = 10
 export const DIGITS_PER_SEGMENT = PAIRS_PER_SEGMENT * 2
+export const PI_DIGIT_COUNT = PI_PAIRS.length * 2
 
 export interface PiSegmentRange {
   startSeg: number
