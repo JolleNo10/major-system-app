@@ -23,9 +23,9 @@ Success means a user can sit down, drill their weak spots, track their progress 
 
 The meaningful difference is breadth without complexity: Major System encoding
 and decoding, Pi memorization and recitation, and Themed and PAO card practice
-are available in one app. The workflows share learning, scoring, and mnemonic
-infrastructure where their domain contracts fit and keep their own progress
-semantics.
+are available in one app. The features share scoring, storage, and UI
+mechanisms where useful while owning their distinct learning semantics and
+workflows.
 
 ## Operating Context
 
@@ -46,9 +46,12 @@ semantics.
 - Word list is user-editable with import/export (same CSV format as shipped defaults)
 
 **Hard constraints:**
-- No backend. Zero runtime network calls. All state lives in the browser (localStorage + IndexedDB).
+- No backend. Learning workflows require no network connection; optional PWA
+  update checks are separate from training. All state lives in the browser
+  (localStorage + IndexedDB).
 - Always dark — zinc-950 base, violet-600 accent. No light mode, ever.
-- PWA with offline support; must work fully after install with no connectivity.
+- Learning workflows must work fully after install with no connectivity. Optional
+  PWA update checks are separate from training functionality.
 - Host Node/npm is preferred for development and verification; Docker Compose
   is the supported fallback.
 
@@ -61,9 +64,9 @@ semantics.
 
 ## Evidence on Hand
 
-- Working implementation in the repository: Major System drills, shared
-  learning/scoring/mnemonic infrastructure, Pi workflows, and Themed and PAO
-  card practice.
+- Working implementation in the repository: Major System drills, shared scoring,
+  storage, and UI mechanisms, plus feature-owned Pi workflows and Themed and
+  PAO card practice with distinct learning semantics.
 - `src/features/major-system/words.csv`: 100 shipped keyword defaults (00–99).
 - `src/features/cards/themed/cardWords.csv`: 52 themed card-association defaults.
 - No marketing copy, testimonials, case studies, or external brand assets exist.
@@ -72,7 +75,8 @@ semantics.
 
 1. **Drill what matters.** Weak-spot targeting and SM-2 scheduling mean training time concentrates on items that need it — not items the user already knows.
 2. **One suite, full system.** Major System, Pi, Themed Cards, and PAO Cards
-   in one place, sharing infrastructure where their domain semantics align.
+   in one place, sharing scoring, storage, and UI mechanisms where useful
+   while keeping their learning semantics and workflows feature-owned.
 3. **Own your data.** Fully offline, no account, no telemetry. The user's word list and history are theirs alone.
 4. **Minimal friction.** Sensible defaults and direct entry into a drill — no configuration gate between intent and practice.
 5. **Durable, not trendy.** The interface recedes; the memorization work is the experience.

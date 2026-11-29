@@ -118,7 +118,7 @@ docker run -p 8080:80 mnemonics
 | Path | Purpose |
 |------|---------|
 | `src/app/` | Application composition, mode registry, layout, and global settings |
-| `src/core/` | Shared learning, mnemonic, scoring, storage, card, CSV, and UI primitives |
+| `src/core/` | Shared scoring and scheduling, IndexedDB and attempt persistence, layered editable records, CSV and answer mechanics, and reusable UI |
 | `src/features/major-system/` | Major System words, sound key, and drills |
 | `src/features/pi/` | Pi Memo, Recite, Anchors, Maintain, and story workflows |
 | `src/features/cards/` | Themed and PAO card-deck workflows and editable associations |

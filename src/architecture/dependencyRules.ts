@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { posix as path } from 'node:path'
+import * as ts from 'typescript'
 
 export interface DependencySourceFile {
   path: string
@@ -9,15 +10,17 @@ export interface DependencySourceFile {
 export interface DependencyViolation {
   source: string
   target: string
-  kind: 'core-to-app' | 'core-to-feature' | 'feature-to-sibling'
+  kind: 'core-to-app' | 'core-to-feature' | 'feature-to-sibling' | 'app-to-feature-internal' | 'feature-to-app'
   specifier: string
 }
 
-const importDeclarationPattern = /\bimport\s+[\s\S]*?\sfrom\s*['"]([^'"]+)['"]/g
-const sideEffectImportPattern = /\bimport\s*['"]([^'"]+)['"]/g
-const dynamicImportPattern = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g
+const APP_INTEGRATION_SEAMS = new Set([
+  'src/app/settings/SettingsContext.tsx',
+  'src/app/layout/PageLayoutContext.tsx',
+  'src/app/layout/Overlay.tsx',
+])
 
-/** Scan runtime TypeScript source for the repository's documented boundaries. */
+/** Scan production TypeScript source for the repository's documented boundaries. */
 export function scanSourceDependencies(sourceRoot: string): DependencyViolation[] {
   const files: DependencySourceFile[] = []
 
@@ -45,17 +48,23 @@ export function findDependencyViolations(files: readonly DependencySourceFile[])
   for (const file of files) {
     const sourcePath = normalizeSourcePath(file.path)
     const sourceFeature = featureFromPath(sourcePath)
+    const sourceLayer = layerFromPath(sourcePath)
 
-    for (const specifier of extractImportSpecifiers(file.source)) {
+    for (const specifier of extractImportSpecifiers(file.source, sourcePath)) {
       const targetPath = resolveImportPath(sourcePath, specifier)
       const targetLayer = layerFromPath(targetPath)
+
       if (sourcePath.startsWith('src/core/') && targetLayer === 'app') {
         violations.push({ source: sourcePath, target: targetPath, kind: 'core-to-app', specifier })
       } else if (sourcePath.startsWith('src/core/') && targetLayer === 'feature') {
         violations.push({ source: sourcePath, target: targetPath, kind: 'core-to-feature', specifier })
+      } else if (sourceLayer === 'app' && targetLayer === 'feature' && !isFeaturePublicRoot(targetPath)) {
+        violations.push({ source: sourcePath, target: targetPath, kind: 'app-to-feature-internal', specifier })
+      } else if (sourceFeature && targetLayer === 'app' && !APP_INTEGRATION_SEAMS.has(targetPath)) {
+        violations.push({ source: sourcePath, target: targetPath, kind: 'feature-to-app', specifier })
       } else if (sourceFeature && targetLayer === 'feature') {
         const targetFeature = featureFromPath(targetPath)
-        if (targetFeature && targetFeature !== sourceFeature && !isDocumentedFeatureAllowance(sourceFeature, targetFeature, specifier)) {
+        if (targetFeature && targetFeature !== sourceFeature && !isDocumentedFeatureAllowance(sourceFeature, targetFeature, targetPath)) {
           violations.push({ source: sourcePath, target: targetPath, kind: 'feature-to-sibling', specifier })
         }
       }
@@ -64,23 +73,42 @@ export function findDependencyViolations(files: readonly DependencySourceFile[])
   return violations
 }
 
-function extractImportSpecifiers(source: string): string[] {
+function extractImportSpecifiers(source: string, sourcePath: string): string[] {
+  const scriptKind = sourcePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  const sourceFile = ts.createSourceFile(sourcePath, source, ts.ScriptTarget.Latest, true, scriptKind)
   const specifiers: string[] = []
-  for (const pattern of [importDeclarationPattern, sideEffectImportPattern, dynamicImportPattern]) {
-    for (const match of source.matchAll(pattern)) {
-      specifiers.push(match[1])
-    }
+
+  function addModuleSpecifier(node: ts.Expression | undefined): void {
+    if (node && ts.isStringLiteralLike(node)) specifiers.push(node.text)
   }
+
+  function visit(node: ts.Node): void {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      addModuleSpecifier(node.moduleSpecifier)
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length >= 1) {
+      addModuleSpecifier(node.arguments[0])
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      addModuleSpecifier(node.argument.literal as ts.Expression)
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
   return specifiers
 }
 
 function resolveImportPath(sourcePath: string, specifier: string): string {
-  if (specifier.startsWith('@/')) return normalizeSourcePath(`src/${specifier.slice(2)}`)
+  if (specifier.startsWith('@/')) return normalizeModulePath(`src/${specifier.slice(2)}`)
   if (specifier.startsWith('.')) {
     const sourceDirectory = path.dirname(sourcePath)
-    return normalizeSourcePath(path.join(sourceDirectory, specifier))
+    return normalizeModulePath(path.join(sourceDirectory, specifier))
   }
   return specifier
+}
+
+function normalizeModulePath(value: string): string {
+  const normalized = normalizeSourcePath(value)
+  return normalized.replace(/\.(?:tsx?|jsx?)$/, '').replace(/\/index$/, '').replace(/\/+$/, '')
 }
 
 function normalizeSourcePath(value: string): string {
@@ -97,6 +125,11 @@ function featureFromPath(value: string): string | null {
   return value.match(/^src\/features\/([^/]+)(?:\/|$)/)?.[1] ?? null
 }
 
-function isDocumentedFeatureAllowance(sourceFeature: string, targetFeature: string, specifier: string): boolean {
-  return sourceFeature === 'pi' && targetFeature === 'major-system' && specifier === '@/features/major-system'
+function isFeaturePublicRoot(targetPath: string): boolean {
+  const feature = featureFromPath(targetPath)
+  return feature !== null && targetPath === `src/features/${feature}`
+}
+
+function isDocumentedFeatureAllowance(sourceFeature: string, targetFeature: string, targetPath: string): boolean {
+  return sourceFeature === 'pi' && targetFeature === 'major-system' && isFeaturePublicRoot(targetPath)
 }

@@ -17,7 +17,9 @@ architecture document.
   feature rules into `app/` or add arbitrary feature-to-app dependencies.
 - External consumers use a feature's root `index.ts` public boundary where one
   exists. Feature internals do not become public without a concrete external
-  consumer.
+  consumer. The production dependency boundary test enforces app-to-feature
+  root imports, the three app-owned integration seams, and the documented
+  Pi-to-Major public-root exception alongside the core and sibling-feature rules.
 
 ## Identity and persistence
 

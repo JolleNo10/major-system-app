@@ -8,21 +8,58 @@ describe('documented dependency boundaries', () => {
     expect(scanSourceDependencies(sourceRoot)).toEqual([])
   })
 
-  it('rejects forbidden edges and preserves only the documented public-root allowance', () => {
+  it('rejects forbidden ownership edges and allows documented integration points', () => {
     const files: DependencySourceFile[] = [
       { path: 'src/core/storage.ts', source: "import { x } from '@/app/settings/settings'" },
-      { path: 'src/core/reader.ts', source: "import { x } from '@/features/cards'" },
-      { path: 'src/features/cards/a.ts', source: "import { x } from '@/features/pi'" },
-      { path: 'src/features/pi/allowed.ts', source: "import { x } from '@/features/major-system'" },
-      { path: 'src/features/pi/private.ts', source: "import { x } from '@/features/major-system/words'" },
-      { path: 'src/features/cards/settings.ts', source: "import { x } from '@/app/settings/SettingsContext'" },
+      { path: 'src/core/reader.ts', source: "import type { X } from '@/features/cards'" },
+      { path: 'src/app/App.tsx', source: "import { x } from '@/features/pi/shared/piStats'" },
+      { path: 'src/app/modes.tsx', source: "import { x } from '../features/cards/pao/PaoCardsContext'" },
+      { path: 'src/features/cards/a.ts', source: "import { x } from '@/app/App'" },
+      { path: 'src/features/cards/b.ts', source: "import type { X } from '../../app/modes'" },
+      { path: 'src/app/allowed.ts', source: "import { p } from '@/features/pi'; import { c } from '@/features/cards/index.ts'; import { m } from '../features/major-system/index'" },
+      { path: 'src/features/cards/settings.ts', source: "import { x } from '@/app/settings/SettingsContext'; import type { L } from '../../app/layout/PageLayoutContext'; import { Overlay } from '@/app/layout/Overlay.tsx'" },
+      { path: 'src/features/pi/allowed.ts', source: "import { x } from '@/features/major-system/index'" },
+      { path: 'src/features/pi/private.ts', source: "import { x } from '../../features/major-system/words'" },
+      { path: 'src/features/cards/sibling.ts', source: "import type { X } from '@/features/pi'" },
+      { path: 'src/features/cards/internal.ts', source: "import { x } from './shared/cards'; import { y } from '../pao/triples'" },
     ]
 
-    expect(findDependencyViolations(files)).toEqual([
-      expect.objectContaining({ source: 'src/core/storage.ts', kind: 'core-to-app' }),
-      expect.objectContaining({ source: 'src/core/reader.ts', kind: 'core-to-feature' }),
-      expect.objectContaining({ source: 'src/features/cards/a.ts', kind: 'feature-to-sibling' }),
-      expect.objectContaining({ source: 'src/features/pi/private.ts', kind: 'feature-to-sibling' }),
+    expect(findDependencyViolations(files).map(({ source, target, kind }) => ({ source, target, kind }))).toEqual([
+      { source: 'src/core/storage.ts', target: 'src/app/settings/settings', kind: 'core-to-app' },
+      { source: 'src/core/reader.ts', target: 'src/features/cards', kind: 'core-to-feature' },
+      { source: 'src/app/App.tsx', target: 'src/features/pi/shared/piStats', kind: 'app-to-feature-internal' },
+      { source: 'src/app/modes.tsx', target: 'src/features/cards/pao/PaoCardsContext', kind: 'app-to-feature-internal' },
+      { source: 'src/features/cards/a.ts', target: 'src/app/App', kind: 'feature-to-app' },
+      { source: 'src/features/cards/b.ts', target: 'src/app/modes', kind: 'feature-to-app' },
+      { source: 'src/features/pi/private.ts', target: 'src/features/major-system/words', kind: 'feature-to-sibling' },
+      { source: 'src/features/cards/sibling.ts', target: 'src/features/pi', kind: 'feature-to-sibling' },
+    ])
+  })
+
+  it('extracts import and re-export syntax while ignoring comments and strings', () => {
+    const files: DependencySourceFile[] = [
+      {
+        path: 'src/app/ast.ts',
+        source: `
+          // import { ignored } from '@/features/pi/internal'
+          const text = "import('@/features/cards/internal')"
+          import type { PiStats } from '@/features/pi/shared/piStats'
+          import '@/features/cards/shared/register'
+          export { x } from '@/features/major-system/itemStore'
+          export type { Y } from '../features/pi/internal'
+          const lazy = import('@/features/cards/pao/PaoCardsContext')
+          type Imported = import('@/features/pi/shared/piStats').PiStats
+        `,
+      },
+    ]
+
+    expect(findDependencyViolations(files).map(({ target, kind }) => ({ target, kind }))).toEqual([
+      { target: 'src/features/pi/shared/piStats', kind: 'app-to-feature-internal' },
+      { target: 'src/features/cards/shared/register', kind: 'app-to-feature-internal' },
+      { target: 'src/features/major-system/itemStore', kind: 'app-to-feature-internal' },
+      { target: 'src/features/pi/internal', kind: 'app-to-feature-internal' },
+      { target: 'src/features/cards/pao/PaoCardsContext', kind: 'app-to-feature-internal' },
+      { target: 'src/features/pi/shared/piStats', kind: 'app-to-feature-internal' },
     ])
   })
 })
