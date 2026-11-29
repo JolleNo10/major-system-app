@@ -80,8 +80,8 @@ defaults. The Themed and PAO decks also have their own editable association
 lists.
 
 Progress and review history are stored locally in `localStorage` and
-IndexedDB. The feature areas keep their own learning semantics while sharing
-the underlying mnemonic and scoring infrastructure where appropriate.
+IndexedDB. Each feature owns its learning semantics while sharing scoring,
+storage, and editable-record mechanisms where appropriate.
 
 ## Running locally
 

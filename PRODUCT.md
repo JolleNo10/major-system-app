@@ -50,8 +50,7 @@ workflows.
   update checks are separate from training. All state lives in the browser
   (localStorage + IndexedDB).
 - Always dark — zinc-950 base, violet-600 accent. No light mode, ever.
-- Learning workflows must work fully after install with no connectivity. Optional
-  PWA update checks are separate from training functionality.
+- The installed PWA must support all learning workflows with no connectivity.
 - Host Node/npm is preferred for development and verification; Docker Compose
   is the supported fallback.
 

@@ -17,7 +17,17 @@ describe('documented dependency boundaries', () => {
       { path: 'src/features/cards/a.ts', source: "import { x } from '@/app/App'" },
       { path: 'src/features/cards/b.ts', source: "import type { X } from '../../app/modes'" },
       { path: 'src/app/allowed.ts', source: "import { p } from '@/features/pi'; import { c } from '@/features/cards/index.ts'; import { m } from '../features/major-system/index'" },
-      { path: 'src/features/cards/settings.ts', source: "import { x } from '@/app/settings/SettingsContext'; import type { L } from '../../app/layout/PageLayoutContext'; import { Overlay } from '@/app/layout/Overlay.tsx'" },
+      {
+        path: 'src/features/cards/settings.ts',
+        source: `
+          import { x } from '@/app/settings/SettingsContext'
+          import { x2 } from '../../app/settings/SettingsContext.tsx'
+          import type { L } from '../../app/layout/PageLayoutContext'
+          import type { L2 } from '@/app/layout/PageLayoutContext.tsx'
+          import { Overlay } from '@/app/layout/Overlay.tsx'
+          import { Overlay2 } from '../../app/layout/Overlay'
+        `,
+      },
       { path: 'src/features/pi/allowed.ts', source: "import { x } from '@/features/major-system/index'" },
       { path: 'src/features/pi/private.ts', source: "import { x } from '../../features/major-system/words'" },
       { path: 'src/features/cards/sibling.ts', source: "import type { X } from '@/features/pi'" },
