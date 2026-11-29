@@ -21,7 +21,7 @@ describe('documented dependency boundaries', () => {
       { path: 'src/features/pi/allowed.ts', source: "import { x } from '@/features/major-system/index'" },
       { path: 'src/features/pi/private.ts', source: "import { x } from '../../features/major-system/words'" },
       { path: 'src/features/cards/sibling.ts', source: "import type { X } from '@/features/pi'" },
-      { path: 'src/features/cards/internal.ts', source: "import { x } from './shared/cards'; import { y } from '../pao/triples'" },
+      { path: 'src/features/cards/shared/internal.ts', source: "import { x } from './cards'; import { y } from '../pao/triples'" },
     ]
 
     expect(findDependencyViolations(files).map(({ source, target, kind }) => ({ source, target, kind }))).toEqual([

@@ -15,9 +15,9 @@ export interface DependencyViolation {
 }
 
 const APP_INTEGRATION_SEAMS = new Set([
-  'src/app/settings/SettingsContext.tsx',
-  'src/app/layout/PageLayoutContext.tsx',
-  'src/app/layout/Overlay.tsx',
+  'src/app/settings/SettingsContext',
+  'src/app/layout/PageLayoutContext',
+  'src/app/layout/Overlay',
 ])
 
 /** Scan production TypeScript source for the repository's documented boundaries. */
