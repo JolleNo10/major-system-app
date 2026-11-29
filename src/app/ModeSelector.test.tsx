@@ -11,12 +11,7 @@ import { PageLayoutProvider } from './layout/PageLayoutContext'
 import { CardWordsProvider } from '@/features/cards'
 
 vi.mock('@/app/settings/usePwaUpdate', () => ({
-  usePwaUpdate: () => ({
-    needUpdate: false,
-    checking: false,
-    update: vi.fn(),
-    dismiss: vi.fn(),
-  }),
+  usePwaUpdate: () => ({ status: 'not-checked', busy: false }),
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

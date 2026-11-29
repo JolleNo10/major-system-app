@@ -14,19 +14,48 @@ const pwa: PwaUpdate = {
   buildTime: '2026-08-16T00:00:00.000Z',
   version: 'test',
   buildCommit: 'test',
-  checking: false,
-  needRefresh: false,
+  status: 'not-checked',
+  restartRequired: false,
+  busy: false,
   lastChecked: null,
   updateError: null,
   checkForUpdate: vi.fn(async () => undefined),
-  updateNow: vi.fn(async () => undefined),
 }
 
 describe('Settings app version', () => {
-  it('reports an update check failure instead of claiming the app is current', () => {
-    renderSettings({ updateError: 'Could not contact the update service.' })
+  it('shows restart required alongside an update error and offers one check action', () => {
+    renderSettings({ status: 'restart-required', restartRequired: true, updateError: 'Activation timed out.' })
+    expect(mount.textContent).toContain('Restart required')
+    expect(mount.querySelector('[role="alert"]')?.textContent).toBe('Activation timed out.')
+    expect(mount.textContent).not.toContain('Up to date')
+    expect(getButtons('Check for updates')).toHaveLength(1)
+  })
 
-    expect(mount.textContent).toContain('Check failed')
+  it('starts unchecked and consolidates update actions into one button', () => {
+    renderSettings()
+    expect(mount.textContent).toContain('Not checked')
+    expect(mount.textContent).not.toContain('Up to date')
+    expect(getButtons('Check for updates')).toHaveLength(1)
+    expect(getButtons('Update now')).toHaveLength(0)
+  })
+
+  it.each([
+    ['checking', 'Checking'],
+    ['installing', 'Installing update'],
+    ['applying', 'Applying update'],
+    ['up-to-date', 'Up to date'],
+    ['update-ready', 'Update ready'],
+  ] as const)('shows the %s lifecycle state', (status, label) => {
+    const busy = status === 'checking' || status === 'installing' || status === 'applying'
+    renderSettings({ status, busy })
+    expect(mount.textContent).toContain(label)
+    expect(getButton(busy ? label + '\u2026' : 'Check for updates').disabled).toBe(busy)
+  })
+
+  it('reports an update check failure instead of claiming the app is current', () => {
+    renderSettings({ status: 'failed', updateError: 'Could not contact the update service.' })
+
+    expect(mount.textContent).toContain('Check/update failed')
     expect(mount.querySelector('[role="alert"]')?.textContent).toBe('Could not contact the update service.')
     expect(mount.textContent).not.toContain('Up to date')
   })
@@ -88,7 +117,11 @@ function renderSettings(pwaOverrides: Partial<PwaUpdate> = {}): void {
 }
 
 function getButton(label: string): HTMLButtonElement {
-  const button = [...mount.querySelectorAll('button')].find(candidate => candidate.textContent?.trim() === label)
+  const [button] = getButtons(label)
   if (!button) throw new Error(`Missing button: ${label}`)
   return button
+}
+
+function getButtons(label: string): HTMLButtonElement[] {
+  return [...mount.querySelectorAll('button')].filter(button => button.textContent?.trim() === label)
 }

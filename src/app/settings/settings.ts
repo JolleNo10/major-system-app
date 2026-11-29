@@ -9,8 +9,8 @@ export interface Settings {
   // Upper bound (in digits) for the "Max π digits" slider in the Pi drill setup.
   // Increase this as more pi digit data is added to piDigits.ts.
   maxPiDigits: number
-  // When true, the app makes no proactive update checks (runs from the SW cache)
-  // to conserve free-tier hosting usage. Manual "Check for updates" still works.
+  // Suppresses app-initiated automatic update checks. The browser can still
+  // check the service worker independently, and manual checks remain available.
   offlineMode: boolean
   // Pairs typed per answer in the Pi drills' typing mode: 1 = pair-by-pair,
   // 10 = a whole 10-pair row at once. Ignored in multiple-choice.

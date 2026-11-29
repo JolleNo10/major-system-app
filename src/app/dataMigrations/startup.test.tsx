@@ -13,7 +13,7 @@ vi.mock('react-dom/client', async importOriginal => {
 })
 
 vi.mock('@/app/settings/usePwaUpdate', () => ({
-  usePwaUpdate: () => ({ needRefresh: false, checking: false }),
+  usePwaUpdate: () => ({ status: 'not-checked', busy: false }),
 }))
 
 afterEach(() => {

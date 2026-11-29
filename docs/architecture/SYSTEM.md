@@ -110,6 +110,24 @@ consume narrow app-owned integration contracts: `SettingsContext`,
 primary direction. Do not add another feature-to-app edge without reviewing
 the ownership boundary here and in the affected feature document.
 
+## PWA update ownership
+
+The app coordinator in `src/app/settings/usePwaUpdate.ts` owns update and restart
+authorization. Workbox generates the service worker and precaches offline assets.
+Worker activation and the running application build have separate lifecycles.
+Background discovery or activation alone grants no reload authorization. An
+unsolicited replacement keeps the app running and requires a manual restart
+through the update action.
+
+The coordinator grants synchronous, mutually exclusive ownership to bounded
+update operations. When applying an update, the coordinator waits for the
+intended replacement to activate and take control if the page was controlled.
+A manual restart can also use an already active replacement. Ownership persists
+after a reload request until navigation. Unbounded
+callback-based reload authorization was rejected because a later background
+event could inherit permission from a completed or timed-out check and interrupt
+learning.
+
 ## Feature inventory and public boundaries
 
 | Feature | Responsibility | Public boundary |
