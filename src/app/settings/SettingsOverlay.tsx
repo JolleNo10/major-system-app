@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useSettings } from '@/app/settings/SettingsContext'
 import {
   MASTERY_FACTOR_MIN, MASTERY_FACTOR_MAX, MASTERY_FACTOR_STEP, DEFAULT_SETTINGS,
@@ -284,26 +284,35 @@ function SettingsGroup({ label, children }: { label: string; children: ReactNode
 function RestoreBackupControl({ available, backup }: { available: boolean; backup: BackupExportState }) {
   const [selected, setSelected] = useState<{ json: string; createdAt: string } | null>(null)
   const [confirmed, setConfirmed] = useState(false)
+  const [validating, setValidating] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const selectionSequence = useRef(0)
 
   async function chooseFile(file: File | undefined) {
+    const sequence = ++selectionSequence.current
     setSelected(null)
     setConfirmed(false)
+    setValidating(Boolean(file))
     setError(null)
     if (!file) return
     try {
       const { json, backup: validated } = await readBackupFile(file)
-      setSelected({ json, createdAt: validated.createdAt })
+      if (sequence === selectionSequence.current) setSelected({ json, createdAt: validated.createdAt })
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not read the backup file.')
+      if (sequence === selectionSequence.current) setError(cause instanceof Error ? cause.message : 'Could not read the backup file.')
+    } finally {
+      if (sequence === selectionSequence.current) setValidating(false)
     }
   }
 
   function beginRestore() {
-    if (!selected || !confirmed || !available || backup.busy) return
+    if (!selected || !confirmed || validating || starting || !available || backup.busy) return
+    setStarting(true)
     try {
       replaceWithRestoreStartup(selected.json)
     } catch (cause) {
+      setStarting(false)
       setError(cause instanceof Error ? cause.message : 'Could not start restoration.')
     }
   }
@@ -313,8 +322,9 @@ function RestoreBackupControl({ available, backup }: { available: boolean; backu
     <p className="text-sm text-zinc-500 mb-3">Close other Memo tabs before restoring. Restoration replaces your current Memo data and settings on this device.</p>
     <label className="block text-sm text-zinc-300">
       Choose a Memo backup file
-      <input type="file" accept=".json,application/json" onChange={event => { void chooseFile(event.currentTarget.files?.[0]) }} className="mt-2 block w-full text-sm" disabled={!available || backup.busy} />
+      <input type="file" accept=".json,application/json" onChange={event => { void chooseFile(event.currentTarget.files?.[0]) }} className="mt-2 block w-full text-sm" disabled={!available || backup.busy || starting} />
     </label>
+    {validating && <p role="status" className="mt-3 text-sm text-cyan-200">Checking backup...</p>}
     {selected && <div className="mt-4 space-y-3">
       <p className="text-sm text-cyan-200">Backup date: {new Date(selected.createdAt).toLocaleString()}</p>
       <p className="text-sm text-amber-200">This will replace all application backup data. Records will not be merged. You can download your current data before continuing.</p>
@@ -323,10 +333,10 @@ function RestoreBackupControl({ available, backup }: { available: boolean; backu
         {backup.busy ? 'Creating backup...' : 'Download current data first'}
       </button>
       <label className="flex items-start gap-3 text-sm text-zinc-300">
-        <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.currentTarget.checked)} />
+        <input type="checkbox" checked={confirmed} disabled={validating || starting || backup.busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
         <span>I understand restoration replaces my current Memo data.</span>
       </label>
-      <button type="button" onClick={beginRestore} disabled={!confirmed || !available || backup.busy}
+      <button type="button" onClick={beginRestore} disabled={!confirmed || validating || starting || !available || backup.busy}
         className="px-3 min-h-[36px] rounded-lg bg-rose-800 border border-rose-700 text-zinc-100 text-sm disabled:opacity-50">
         Restore backup
       </button>

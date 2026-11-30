@@ -5,7 +5,7 @@ import { Blob as NodeBlob } from 'node:buffer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBackupSnapshot } from './backup'
 import { getDb, reqToPromise, txDone } from '@/core/indexedDb'
-import { markRestoreInProgress, restoreBackupJson, validateBackup, RESTORE_MARKER_KEY } from './restore'
+import { markRestoreInProgress, restoreBackupJson, validateBackup, RESTORE_MARKER_KEY, replaceWithRestoreStartup } from './restore'
 
 const release = vi.fn()
 const reserve = vi.fn(() => release)
@@ -164,5 +164,146 @@ describe('restore transaction failure', () => {
     expect(localStorage.getItem(RESTORE_MARKER_KEY)).toBe('1')
     expect(await reqToPromise(db.transaction('attempts').objectStore('attempts').get(77))).toMatchObject({ key: 'before-abort' })
     expect(release).toHaveBeenCalledOnce()
+  })
+})
+
+
+describe('restore validation and reservation handoff', () => {
+  it.each([
+    ['v2 marker with wrong tag value', 2, { $memoBackupBlobV2: false, mimeType: 'image/png', base64: 'AQID' }],
+    ['v2 marker missing image bytes', 2, { $memoBackupBlobV2: true, mimeType: 'image/png' }],
+    ['v1 marker with extra fields', 1, { $memoBackupBlobV1: true, mimeType: 'image/png', base64: 'AQID', extra: true }],
+    ['v1 legacy blob with invalid MIME', 1, { type: 'blob', mimeType: 4, base64: 'AQID' }],
+    ['marker from a different format version', 2, { $memoBackupBlobV1: true, mimeType: 'image/png', base64: 'AQID' }],
+  ])('rejects a %s instead of preserving it as an ordinary image', async (_name, version, image) => {
+    const backup = await currentBackup()
+    ;(backup as { version: number }).version = version
+    backup.indexedDb.mnemonics.push({ targetId: 'pi:segment:44', image })
+    expect(() => validateBackup(backup)).toThrow('Malformed reserved Blob representation')
+  })
+
+  it('preserves ordinary v2 image objects with opaque metadata', async () => {
+    const backup = await currentBackup()
+    const image = { type: 'blob', mimeType: 'custom', base64: 'opaque', extra: { keep: true } }
+    backup.indexedDb.mnemonics.push({ targetId: 'pi:segment:45', image })
+    expect(validateBackup(backup).indexedDb.mnemonics[0].image).toEqual(image)
+  })
+
+  it.each([
+    ['missing', null],
+    ['empty', ''],
+    ['zero', '0'],
+  ])('rejects %s historical attempt migration state', async (_name, state) => {
+    const backup = await currentBackup()
+    if (state === null) delete backup.localStorage['major-attempts-migrated']
+    else backup.localStorage['major-attempts-migrated'] = state
+    expect(() => validateBackup(backup)).toThrow('unresolved historical attempt migration state')
+  })
+
+  it.each(['01', 'not-a-version'])('uses the shared logical data-model parser for malformed marker %s', async marker => {
+    const backup = await currentBackup()
+    backup.localStorage['major-data-model-version'] = marker
+    expect(() => validateBackup(backup)).toThrow('data-model marker is incompatible')
+  })
+
+  it('acquires before the marker, transfers the reservation, then reloads before releasing it', async () => {
+    const json = JSON.stringify(await currentBackup())
+    const sequence: string[] = []
+    const releaseReservation = vi.fn(() => sequence.push('release'))
+    const handoff = vi.fn((request: { json: string; releaseReservation: () => void }) => {
+      sequence.push('handoff')
+      expect(request.json).toBe(json)
+      expect(request.releaseReservation).toBe(releaseReservation)
+    })
+    replaceWithRestoreStartup(json, {
+      reserve: () => { sequence.push('reserve'); expect(localStorage.getItem(RESTORE_MARKER_KEY)).toBeNull(); return releaseReservation },
+      dispatch: handoff,
+    })
+    expect(localStorage.getItem(RESTORE_MARKER_KEY)).toBe('1')
+    expect(sequence).toEqual(['reserve', 'handoff'])
+
+    await restoreBackupJson(json, {
+      reservation: releaseReservation,
+      onRestored: () => { sequence.push('reload') },
+    })
+    expect(sequence).toEqual(['reserve', 'handoff', 'reload', 'release'])
+  })
+
+  it('acquires a fresh reservation for recovery from an interrupted restore', async () => {
+    const json = JSON.stringify(await currentBackup())
+    markRestoreInProgress()
+    const sequence: string[] = []
+    const recoveryRelease = vi.fn(() => sequence.push('release'))
+    await restoreBackupJson(json, {
+      reserve: () => { sequence.push('reserve'); return recoveryRelease },
+      onRestored: () => { sequence.push('reload') },
+    })
+    expect(sequence).toEqual(['reserve', 'reload', 'release'])
+    expect(localStorage.getItem(RESTORE_MARKER_KEY)).toBeNull()
+  })
+
+  it('releases a handed-off reservation when revalidation fails', async () => {
+    markRestoreInProgress()
+    const held = vi.fn()
+    await expect(restoreBackupJson('{bad json', { reservation: held })).rejects.toThrow('not valid JSON')
+    expect(held).toHaveBeenCalledOnce()
+  })
+
+  it('releases the reservation if writing the marker fails before the handoff', () => {
+    const releaseReservation = vi.fn()
+    const storage = { setItem: () => { throw new Error('marker write failed') } } as unknown as Storage
+    const dispatch = vi.fn()
+    expect(() => replaceWithRestoreStartup('{}', { storage, reserve: () => releaseReservation, dispatch })).toThrow('marker write failed')
+    expect(releaseReservation).toHaveBeenCalledOnce()
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('does not write the marker or transition when PWA reservation is unavailable', async () => {
+    const dispatch = vi.fn()
+    expect(() => replaceWithRestoreStartup('{}', { reserve: () => null, dispatch })).toThrow('PWA update or restart is in progress')
+    expect(localStorage.getItem(RESTORE_MARKER_KEY)).toBeNull()
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('aborts already queued clears when a put request throws synchronously', async () => {
+    const backup = await currentBackup()
+    backup.indexedDb.mnemonics.push({ targetId: 'pi:segment:46', text: 'replacement' })
+    markRestoreInProgress()
+    const db = await dbPromise
+    const before = db.transaction('attempts', 'readwrite')
+    before.objectStore('attempts').put({ id: 88, key: 'keep-on-sync-failure', at: 1 })
+    await txDone(before)
+    let abort = vi.fn()
+    const failingDb = new Proxy(db, {
+      get(target, property) {
+        if (property === 'transaction') return (...args: Parameters<IDBDatabase['transaction']>) => {
+          const tx = target.transaction(...args)
+          abort = vi.fn(() => tx.abort())
+          return new Proxy(tx, {
+            get(transaction, txProperty) {
+              if (txProperty === 'abort') return abort
+              if (txProperty === 'objectStore') return (name: string) => {
+                const store = transaction.objectStore(name)
+                return new Proxy(store, {
+                  get(objectStore, storeProperty) {
+                    if (name === 'mnemonics' && storeProperty === 'put') return () => { throw new Error('synchronous put failed') }
+                    const value = Reflect.get(objectStore, storeProperty, objectStore)
+                    return typeof value === 'function' ? value.bind(objectStore) : value
+                  },
+                })
+              }
+              const value = Reflect.get(transaction, txProperty, transaction)
+              return typeof value === 'function' ? value.bind(transaction) : value
+            },
+          })
+        }
+        const value = Reflect.get(target, property, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    await expect(restoreBackupJson(JSON.stringify(backup), { getDatabase: async () => failingDb, reserve: reserve as never })).rejects.toThrow('synchronous put failed')
+    expect(abort).toHaveBeenCalledOnce()
+    expect(await reqToPromise(db.transaction('attempts').objectStore('attempts').get(88))).toMatchObject({ key: 'keep-on-sync-failure' })
+    expect(localStorage.getItem(RESTORE_MARKER_KEY)).toBe('1')
   })
 })

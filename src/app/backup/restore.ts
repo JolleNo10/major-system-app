@@ -1,4 +1,5 @@
 ﻿import { BACKUP_FORMAT, BACKUP_STORES, ENCODED_BLOB_TAG } from './backup'
+import { DATA_MODEL_VERSION_STORAGE_KEY, readDataModelVersion } from '@/app/dataMigrations/dataModelVersion'
 import { CURRENT_DATA_MODEL_VERSION } from '@/app/dataMigrations/migrationRegistry'
 import { DB_SCHEMA_VERSION, getDb, txDone } from '@/core/indexedDb'
 import { reservePwaDataOperation } from '@/app/settings/usePwaUpdate'
@@ -51,17 +52,27 @@ function assertJsonValue(value: unknown, path: string): void {
 
 function decodeImage(value: unknown, version: number, path: string): unknown {
   if (!record(value)) return value
-  let encoded = false
-  if (version === 2 && Object.keys(value).length === 3 && value[ENCODED_BLOB_TAG] === true) encoded = true
-  if (version === 1 && Object.keys(value).length === 3 && value[V1_BLOB_TAG] === true) encoded = true
-  if (version === 1 && Object.keys(value).length === 3 && value[LEGACY_BLOB_TAG] === 'blob') encoded = true
-  if (!encoded) return value
-  if (typeof value.mimeType !== 'string') throw new Error(`Invalid image MIME type at ${path}.`)
+  const ownsV2Tag = Object.prototype.hasOwnProperty.call(value, ENCODED_BLOB_TAG)
+  const ownsV1Tag = Object.prototype.hasOwnProperty.call(value, V1_BLOB_TAG)
+  const isLegacyV1Blob = version === 1 && value[LEGACY_BLOB_TAG] === 'blob'
+  if (!ownsV2Tag && !ownsV1Tag && !isLegacyV1Blob) return value
+  if (Number(ownsV2Tag) + Number(ownsV1Tag) + Number(isLegacyV1Blob) !== 1) {
+    throw new Error('Malformed reserved Blob representation at ' + path + '.')
+  }
+  const expectedMarker = version === 2 ? ENCODED_BLOB_TAG : isLegacyV1Blob ? LEGACY_BLOB_TAG : V1_BLOB_TAG
+  const expectedValue = expectedMarker === LEGACY_BLOB_TAG ? 'blob' : true
+  const expectedKeys = expectedMarker === LEGACY_BLOB_TAG
+    ? [LEGACY_BLOB_TAG, 'mimeType', 'base64']
+    : [expectedMarker, 'mimeType', 'base64']
+  if ((expectedMarker !== ENCODED_BLOB_TAG && ownsV2Tag) || (expectedMarker !== V1_BLOB_TAG && ownsV1Tag)
+    || value[expectedMarker] !== expectedValue || Object.keys(value).length !== expectedKeys.length
+    || Object.keys(value).some(key => !expectedKeys.includes(key)) || typeof value.mimeType !== 'string') {
+    throw new Error('Malformed reserved Blob representation at ' + path + '.')
+  }
   const bytes = decodeBase64(value.base64, path)
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
   return new Blob([buffer], { type: value.mimeType })
 }
-
 function idbKey(value: unknown): boolean {
   return typeof value === 'string' && value.length > 0
     || typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0)
@@ -90,12 +101,19 @@ export function validateBackup(value: unknown): ValidatedBackup {
     if (!key.startsWith('major-') || typeof entry !== 'string') throw new Error(`Invalid localStorage entry "${key}".`)
     localStorage[key] = entry
   }
-  if (!Object.prototype.hasOwnProperty.call(localStorage, 'major-data-model-version')) {
+  if (!Object.prototype.hasOwnProperty.call(localStorage, DATA_MODEL_VERSION_STORAGE_KEY)) {
     throw new Error('The backup is missing its data-model version marker.')
   }
-  let marker: unknown
-  try { marker = JSON.parse(localStorage['major-data-model-version']) } catch { marker = undefined }
-  if (marker !== CURRENT_DATA_MODEL_VERSION) throw new Error('The backup data-model marker is incompatible.')
+  const modelStorage = {
+    getItem: (key: string) => localStorage[key] ?? null,
+    setItem: () => { throw new Error('Backup validation is read-only.') },
+  }
+  if (readDataModelVersion(modelStorage) !== CURRENT_DATA_MODEL_VERSION) {
+    throw new Error('The backup data-model marker is incompatible.')
+  }
+  if (localStorage['major-attempts-migrated'] !== '1') {
+    throw new Error('The backup has unresolved historical attempt migration state.')
+  }
 
   const indexedDb = {} as ValidatedBackup['indexedDb']
   for (const store of BACKUP_STORES) {
@@ -153,26 +171,35 @@ export function markRestoreInProgress(storage: Storage = window.localStorage): v
 
 export async function restoreBackupJson(
   json: string,
-  dependencies: { storage?: Storage; getDatabase?: typeof getDb; reserve?: typeof reservePwaDataOperation } = {},
+  dependencies: { storage?: Storage; getDatabase?: typeof getDb; reserve?: typeof reservePwaDataOperation; reservation?: () => void; onRestored?: () => void } = {},
 ): Promise<void> {
-  let parsed: unknown
-  try { parsed = JSON.parse(json) } catch { throw new Error('The selected file is not valid JSON.') }
-  const backup = validateBackup(parsed)
-  const storage = dependencies.storage ?? window.localStorage
-  if (!readRestoreMarker(storage)) throw new Error('Restore was not marked as in progress. Start again from Settings.')
-  const release = (dependencies.reserve ?? reservePwaDataOperation)()
-  if (!release) throw new Error('A PWA update or restart is in progress. Try restoring again when it finishes.')
+  let release = dependencies.reservation
   try {
+    let parsed: unknown
+    try { parsed = JSON.parse(json) } catch { throw new Error('The selected file is not valid JSON.') }
+    const backup = validateBackup(parsed)
+    const storage = dependencies.storage ?? window.localStorage
+    if (!readRestoreMarker(storage)) throw new Error('Restore was not marked as in progress. Start again from Settings.')
+    if (!release) {
+      release = (dependencies.reserve ?? reservePwaDataOperation)() ?? undefined
+      if (!release) throw new Error('A PWA update or restart is in progress. Try restoring again when it finishes.')
+    }
     const db = await (dependencies.getDatabase ?? getDb)()
     if (db.version !== DB_SCHEMA_VERSION || db.objectStoreNames.length !== BACKUP_STORES.length || BACKUP_STORES.some(name => !db.objectStoreNames.contains(name))) {
       throw new Error('The local database schema is incompatible with this backup.')
     }
     const tx = db.transaction([...BACKUP_STORES], 'readwrite')
     const done = txDone(tx)
-    for (const name of BACKUP_STORES) {
-      const store = tx.objectStore(name)
-      store.clear()
-      for (const item of backup.indexedDb[name]) store.put(item)
+    try {
+      for (const name of BACKUP_STORES) {
+        const store = tx.objectStore(name)
+        store.clear()
+        for (const item of backup.indexedDb[name]) store.put(item)
+      }
+    } catch (error) {
+      try { tx.abort() } catch { /* The transaction may already have aborted. */ }
+      await done.catch(() => undefined)
+      throw error
     }
     await done
 
@@ -184,11 +211,11 @@ export async function restoreBackupJson(
     for (const key of keys) storage.removeItem(key)
     for (const [key, entry] of Object.entries(backup.localStorage)) storage.setItem(key, entry)
     storage.removeItem(RESTORE_MARKER_KEY)
+    dependencies.onRestored?.()
   } finally {
-    release()
+    release?.()
   }
 }
-
 export async function readBackupFile(file: File): Promise<{ json: string; backup: ValidatedBackup }> {
   const json = await file.text()
   let value: unknown
@@ -196,7 +223,24 @@ export async function readBackupFile(file: File): Promise<{ json: string; backup
   return { json, backup: validateBackup(value) }
 }
 
-export function replaceWithRestoreStartup(json: string): void {
-  markRestoreInProgress()
-  window.dispatchEvent(new CustomEvent('memo-restore-start', { detail: json }))
+export interface RestoreHandoff {
+  json: string
+  releaseReservation: () => void
+}
+
+export function replaceWithRestoreStartup(
+  json: string,
+  dependencies: { storage?: Storage; reserve?: typeof reservePwaDataOperation; dispatch?: (handoff: RestoreHandoff) => void } = {},
+): void {
+  const releaseReservation = (dependencies.reserve ?? reservePwaDataOperation)()
+  if (!releaseReservation) throw new Error('A PWA update or restart is in progress. Try restoring again when it finishes.')
+  try {
+    markRestoreInProgress(dependencies.storage)
+    const handoff = { json, releaseReservation }
+    if (dependencies.dispatch) dependencies.dispatch(handoff)
+    else window.dispatchEvent(new CustomEvent<RestoreHandoff>('memo-restore-start', { detail: handoff }))
+  } catch (error) {
+    releaseReservation()
+    throw error
+  }
 }

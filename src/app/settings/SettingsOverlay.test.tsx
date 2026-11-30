@@ -3,6 +3,9 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const { readBackupFile, replaceWithRestoreStartup } = vi.hoisted(() => ({ readBackupFile: vi.fn(), replaceWithRestoreStartup: vi.fn() }))
+vi.mock('@/app/backup/restore', () => ({ readBackupFile, replaceWithRestoreStartup }))
 import { SettingsProvider } from './SettingsContext'
 import { SettingsOverlay } from './SettingsOverlay'
 import type { PwaUpdate } from './usePwaUpdate'
@@ -71,6 +74,8 @@ afterEach(() => {
   backup.busy = false
   backup.error = null
   backup.run.mockClear()
+  readBackupFile.mockReset()
+  replaceWithRestoreStartup.mockReset()
 })
 
 describe('Settings controls', () => {
@@ -141,6 +146,45 @@ describe('Settings controls', () => {
     expect(backup.run).toHaveBeenCalledOnce()
   })
 
+
+
+  it('uses only the latest file validation and disables selection during restore handoff', async () => {
+    const resolvers = new Map<string, (value: { json: string; backup: { createdAt: string } }) => void>()
+    readBackupFile.mockImplementation((file: File) => new Promise(resolve => resolvers.set(file.name, resolve)))
+    renderSettings()
+
+    chooseRestoreFile('older.json')
+    expect(getRestoreFileInput().disabled).toBe(false)
+    chooseRestoreFile('newer.json')
+    expect(getRestoreFileInput().disabled).toBe(false)
+    await act(async () => {
+      resolvers.get('newer.json')!({ json: '{"newer":true}', backup: { createdAt: '2026-11-30T12:00:00Z' } })
+      await Promise.resolve()
+    })
+    expect(mount.textContent).toContain(new Date('2026-11-30T12:00:00Z').toLocaleString())
+
+    await act(async () => {
+      resolvers.get('older.json')!({ json: '{"older":true}', backup: { createdAt: '2020-01-01T00:00:00Z' } })
+      await Promise.resolve()
+    })
+    expect(mount.textContent).toContain(new Date('2026-11-30T12:00:00Z').toLocaleString())
+    expect(mount.textContent).not.toContain(new Date('2020-01-01T00:00:00Z').toLocaleString())
+
+    act(() => mount.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+    chooseRestoreFile('latest.json')
+    expect(mount.querySelector('input[type="checkbox"]')).toBeNull()
+    await act(async () => {
+      resolvers.get('latest.json')!({ json: '{"latest":true}', backup: { createdAt: '2025-01-01T00:00:00Z' } })
+      await Promise.resolve()
+    })
+    const confirmation = mount.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    expect(confirmation.checked).toBe(false)
+    act(() => confirmation.click())
+    act(() => getButton('Restore backup').click())
+    expect(replaceWithRestoreStartup).toHaveBeenCalledWith('{"latest":true}')
+    expect(getRestoreFileInput().disabled).toBe(true)
+  })
+
   it('supports a manual update check', () => {
     const checkForUpdate = vi.fn(async () => undefined)
     renderSettings({ checkForUpdate })
@@ -170,4 +214,16 @@ function getButton(label: string): HTMLButtonElement {
 
 function getButtons(label: string): HTMLButtonElement[] {
   return [...mount.querySelectorAll('button')].filter(button => button.textContent?.trim() === label)
+}
+
+
+function chooseRestoreFile(name: string): void {
+  const input = getRestoreFileInput()
+  const file = new File(['{}'], name, { type: 'application/json' })
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] })
+  act(() => input.dispatchEvent(new Event('change', { bubbles: true })))
+}
+
+function getRestoreFileInput(): HTMLInputElement {
+  return mount.querySelector<HTMLInputElement>('input[type="file"]')!
 }
