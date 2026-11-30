@@ -26,11 +26,18 @@ interface AttemptRecord extends Attempt {
 }
 
 let attemptDbPromise: Promise<IDBDatabase> | null = null
+let attemptReadinessPromise: Promise<void> | null = null
 
 function getAttemptDb(): Promise<IDBDatabase> {
   if (!attemptDbPromise) {
-    attemptDbPromise = getDb().then(async db => {
-      await migrateOnce(db)
+    const database = getDb()
+    const readiness = database.then(db => migrateOnce(db))
+    attemptReadinessPromise = readiness
+    // Training keeps the previous best-effort behavior; strict consumers can
+    // await the retained migration result through waitForAttemptReadiness().
+    void readiness.catch(() => undefined)
+    attemptDbPromise = database.then(async db => {
+      await readiness.catch(() => undefined)
       return db
     })
   }
@@ -40,28 +47,24 @@ function getAttemptDb(): Promise<IDBDatabase> {
 // Move any attempts nested in the old localStorage blob into IndexedDB (once),
 // then strip them from the blob so it only carries metadata going forward.
 async function migrateOnce(db: IDBDatabase): Promise<void> {
-  try {
-    if (localStorage.getItem(MIGRATED_KEY)) return
-    const raw = localStorage.getItem(HISTORICAL_ITEM_KEY)
-    if (raw) {
-      const store = JSON.parse(raw) as Record<string, { attempts?: Attempt[] }>
-      const tx = db.transaction(STORE, 'readwrite')
-      const os = tx.objectStore(STORE)
-      let changed = false
-      for (const [key, rec] of Object.entries(store)) {
-        if (rec.attempts?.length) {
-          for (const a of rec.attempts) os.add({ key, ...a } as AttemptRecord)
-          delete rec.attempts
-          changed = true
-        }
+  if (localStorage.getItem(MIGRATED_KEY)) return
+  const raw = localStorage.getItem(HISTORICAL_ITEM_KEY)
+  if (raw) {
+    const store = JSON.parse(raw) as Record<string, { attempts?: Attempt[] }>
+    const tx = db.transaction(STORE, 'readwrite')
+    const os = tx.objectStore(STORE)
+    let changed = false
+    for (const [key, rec] of Object.entries(store)) {
+      if (rec.attempts?.length) {
+        for (const a of rec.attempts) os.add({ key, ...a } as AttemptRecord)
+        delete rec.attempts
+        changed = true
       }
-      await txDone(tx)
-      if (changed) localStorage.setItem(HISTORICAL_ITEM_KEY, JSON.stringify(store))
     }
-    localStorage.setItem(MIGRATED_KEY, '1')
-  } catch {
-    /* migration is best-effort; never block the app */
+    await txDone(tx)
+    if (changed) localStorage.setItem(HISTORICAL_ITEM_KEY, JSON.stringify(store))
   }
+  localStorage.setItem(MIGRATED_KEY, '1')
 }
 
 // Append one attempt under a raw key and prune that key's history using the
@@ -142,8 +145,8 @@ export async function getAllAttempts(): Promise<Array<{ key: string } & Attempt>
 
 // Wait for the existing attempt readiness migration before taking an application snapshot.
 export async function waitForAttemptReadiness(): Promise<void> {
-  if (!attemptDbPromise) throw new Error('Attempt storage readiness has not started.')
-  await attemptDbPromise
+  if (!attemptReadinessPromise) throw new Error('Attempt storage readiness has not started.')
+  await attemptReadinessPromise
 }
 
 // Eagerly open + migrate at startup (fire-and-forget).

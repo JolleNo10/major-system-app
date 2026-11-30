@@ -10,6 +10,10 @@ import { SettingsProvider } from './settings/SettingsContext'
 import { PageLayoutProvider } from './layout/PageLayoutContext'
 import { CardWordsProvider } from '@/features/cards'
 
+const backupState = vi.hoisted(() => ({ busy: false, error: null as string | null, run: vi.fn(async () => undefined) }))
+
+vi.mock('@/app/backup/useBackupExport', () => ({ useBackupExport: () => backupState }))
+
 vi.mock('@/app/settings/usePwaUpdate', () => ({
   usePwaUpdate: () => ({ status: 'not-checked', busy: false }),
 }))
@@ -22,6 +26,9 @@ afterEach(() => {
   act(() => root?.unmount())
   root = null
   document.body.replaceChildren()
+  backupState.busy = false
+  backupState.error = null
+  backupState.run.mockClear()
 })
 
 function mount(element: ReactElement) {
@@ -47,7 +54,6 @@ function SelectorHarness({ onSelectMode }: { onSelectMode: (mode: Mode) => void 
     onSelectMode,
     section,
     onSectionChange: setSection,
-    backup: { busy: false, error: null, run: vi.fn(async () => undefined) },
   })
 }
 
@@ -62,6 +68,15 @@ function AppHarness() {
 }
 
 describe('ModeSelector application grouping', () => {
+  it('keeps backup controls out of Home and blocks drill entry during export', () => {
+    backupState.busy = true
+    const container = mount(createElement(AppHarness))
+    expect(container.textContent).not.toContain('Download backup')
+    act(() => findButton('Pi').click())
+    expect(document.querySelector('[aria-label="Back"]')).toBeNull()
+    expect(container.querySelector('main')?.hasAttribute('inert')).toBe(true)
+  })
+
   it('keeps Pi accessible from the front page', () => {
     const onSelectMode = vi.fn()
     mount(createElement(SelectorHarness, { onSelectMode }))

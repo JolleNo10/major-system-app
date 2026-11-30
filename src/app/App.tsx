@@ -22,8 +22,9 @@ export default function App() {
   const [showStats, setShowStats] = useState(false)
   const { mode: answerMode, toggle: toggleAnswerMode } = useAnswerMode()
   const { settings } = useSettings()
-  const backup = useBackupExport()
   const pwa = usePwaUpdate(settings.offlineMode ? 'manual-only' : 'automatic')
+  const backupAvailable = mode === 'home' && !pwa.busy
+  const backup = useBackupExport(backupAvailable)
 
   // App mounts only after logical data compatibility has been established.
   useEffect(() => {
@@ -31,6 +32,9 @@ export default function App() {
   }, [])
 
   const goHome = useCallback(() => setMode('home'), [])
+  const selectMode = useCallback((nextMode: Mode) => {
+    if (!backup.busy) setMode(nextMode)
+  }, [backup.busy])
   const closeRef = useCallback(() => setShowReference(false), [])
 
   // The Sound Key + Word List reference is Major-System-specific: show its
@@ -100,10 +104,10 @@ export default function App() {
       </header>
 
       {/* Main content — PageLayout owns the center column + optional rails (ADR 0001). */}
-      <main className="flex-1 w-full px-4 py-6">
+      <main className="flex-1 w-full px-4 py-6" inert={backup.busy}>
         <PageLayout>
           {mode === 'home'
-            ? <ModeSelector onSelectMode={setMode} section={homeSection} onSectionChange={setHomeSection} backup={backup} />
+            ? <ModeSelector onSelectMode={selectMode} section={homeSection} onSectionChange={setHomeSection} />
             : (() => {
                 const Drill = MODES[mode].component
                 return <Drill answerMode={answerMode} />
@@ -115,7 +119,7 @@ export default function App() {
       {showReference && <ReferenceOverlay onClose={closeRef} />}
 
       {/* Settings overlay */}
-      {showSettings && <SettingsOverlay onClose={closeSettings} pwa={pwa} backup={backup} />}
+      {showSettings && <SettingsOverlay onClose={closeSettings} pwa={pwa} backup={backup} backupAvailable={backupAvailable} />}
 
       {/* Stats overlay */}
       {showStats && <StatsOverlay onClose={closeStats} />}

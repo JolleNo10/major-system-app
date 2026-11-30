@@ -54,7 +54,7 @@ The `attempts` store uses the auto-incrementing `id` key path. Its indices
 are `by_key` on `key`, `by_at` on `at`, and `by_key_at` on `[key, at]`.
 The `mnemonics` and `pi_stories` key paths are `targetId` and `seg`.
 
-For a future object-store addition, increment `DB_VERSION` in `indexedDb.ts`
+For a future object-store addition, increment `DB_SCHEMA_VERSION` in `indexedDb.ts`
 and add guarded creation to its single `onupgradeneeded` handler. Test upgrades
 from historical versions, including incomplete schemas. The v3 upgrade
 backfilled `pi_stories` for databases that reached v2 without it. The v4
@@ -63,14 +63,16 @@ missing stores while preserving existing stores and records.
 
 ## Historical attempt readiness
 
-`src/core/scoring/attemptStore.ts` owns the best-effort conversion of attempts
-embedded in `major-item-data`. Attempt APIs wait for a shared readiness promise
-that runs the conversion once per module lifetime after the database opens.
-The conversion honors the existing `major-attempts-migrated` marker,
-preserves opaque attempt fields and item metadata, and strips the imported
+`src/core/scoring/attemptStore.ts` owns conversion of attempts embedded in
+`major-item-data`. Startup begins one cached migration readiness result after the
+database opens. The conversion honors the existing `major-attempts-migrated`
+marker, preserves opaque attempt fields and item metadata, and strips imported
 attempt arrays from localStorage after the IndexedDB transaction completes.
-Direct `getDb()` consumers, including Pi stories, use the database
-independently of attempt readiness.
+Ordinary training APIs wait for this attempt but remain best-effort if it fails.
+Strict `waitForAttemptReadiness()` only observes the existing result: it rejects
+if initialization has not started or did not complete successfully, and never
+starts or retries migration. Direct `getDb()` consumers, including Pi stories,
+use the database independently of attempt readiness.
 
 ## localStorage ownership
 
@@ -95,7 +97,7 @@ follows the defining module and feature namespace.
 data-model marker in localStorage, `major-data-model-version`. Missing or
 invalid legacy state is version `0`. The current model is version `1`. This
 marker is separate from user preferences in `major-settings` and from the
-IndexedDB schema version (`DB_VERSION = 4`) owned by
+IndexedDB schema version (`DB_SCHEMA_VERSION = 4`) owned by
 `src/core/indexedDb.ts`. `src/app/App.tsx` starts ordinary best-effort attempt
 initialization from its mount effect after the compatibility gate succeeds.
 Logical migrations that need persistence for a conversion may call the
@@ -192,15 +194,30 @@ existing `major-system` database. Other localStorage keys, databases, browser
 caches, service-worker state, and ephemeral React state are excluded. The backup
 retains raw localStorage strings, complete stored IndexedDB records and
 identities, and opaque historical records without feature interpretation.
-Story image Blobs are represented by an explicit type marker, MIME type, and
-base64 bytes; null images remain null.
+Story image Blobs are represented only in a story record's top-level `image`
+field by `$memoBackupBlobV1: true`, MIME type, and base64 bytes; null images
+remain null.
 
-Export waits for the existing attempt-readiness mechanism, then reads all three
-stores in one readonly transaction. A schema mismatch, storage or transaction
-read failure, localStorage change during collection, or unsupported JSON value
+Export awaits successful completion of the startup attempt-readiness result
+without starting or retrying migration, then reads all three stores in one
+readonly transaction. A schema mismatch, storage or transaction read failure, localStorage change during collection, or unsupported JSON value
 fails the whole export. localStorage is compared before and after collection;
 this detects concurrent changes but does not claim an atomic snapshot across
 localStorage and IndexedDB. Export does not write persisted data.
+
+Before collection, export requires the captured `major-data-model-version` marker to
+exist and, using the existing parser semantics, resolve exactly to the running
+app's current logical model. Missing, malformed, older, or newer markers reject
+the export. The envelope's `dataModelVersion` is that validated captured value.
+
+Version 1 encodes a story Blob only in the record's top-level `image` field as
+an object with `$memoBackupBlobV1: true`, `mimeType`, and base64 payload. The
+reserved marker is rejected on an ordinary persisted story image object so restore
+can recognize the Blob representation without ambiguity; nested Blobs are
+unsupported. Other record data must be JSON-compatible and round-trip without
+coercion: non-finite numbers, negative zero, unsafe integers, and values omitted
+or changed by JSON serialization reject the export. This defines the version-1
+decoding contract; no restore engine is part of this version.
 
 The backup format version is independent of the logical data-model marker and
 IndexedDB schema version. Existing feature-specific CSV and Pi story exports

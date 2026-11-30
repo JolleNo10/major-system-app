@@ -27,8 +27,9 @@ into `core/`.
 ## Ownership
 
 - `indexedDb.ts` owns the shared IndexedDB connection, schema upgrades, and
-  request and transaction helpers. Its public surface is `hasIdb`, `getDb()`,
-  `reqToPromise()`, and `txDone()`. It has no imports from scoring, app, or
+  request and transaction helpers. Its public surface is `DB_SCHEMA_VERSION`,
+  `hasIdb`, `getDb()`, `reqToPromise()`, and `txDone()`. It has no imports from
+  scoring, app, or
   feature modules.
 - `scoring/` owns shared scoring configuration, timing and statistical
   utilities, and ephemeral round scheduling and statistics. `sm2.ts` owns
@@ -41,8 +42,10 @@ into `core/`.
   `getAllAttempts` APIs for interactive consumers. New writes use the fixed
   90-day window and 200-attempt per-key cap.
 - `attemptStore.ts` also owns conversion of historical attempts embedded in
-  localStorage. Attempt reads and writes share a cached readiness promise that
-  waits for this conversion attempt after the database opens.
+  localStorage. Startup begins one cached migration readiness result after the
+  database opens. Ordinary training APIs remain best-effort on migration failure;
+  strict `waitForAttemptReadiness()` observes that same result, rejects on
+  failure, and never starts or retries the migration.
 - `storage.ts` provides guarded localStorage reads/writes; it does not assign
   ownership of keys or schemas.
 - `ui/` owns reusable answer controls and primitives. It must remain free of

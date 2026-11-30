@@ -11,6 +11,7 @@ beforeEach(async () => {
   vi.stubGlobal('Blob', NodeBlob)
   localStorage.clear()
   localStorage.setItem('major-attempts-migrated', '1')
+  localStorage.setItem('major-data-model-version', '1')
   initAttempts()
   await waitForAttemptReadiness()
   const db = await getDb()
@@ -33,9 +34,21 @@ describe('application backup snapshot', () => {
       'major-settings': '{"theme":"dark"}',
       'major-pi-session': 'raw\nstring',
       'major-attempts-migrated': '1',
+      'major-data-model-version': '1',
     })
     expect(backup).toMatchObject({ format: 'memo-backup', version: 1, createdAt: '2026-11-30T12:00:00.000Z', dataModelVersion: 1, databaseSchemaVersion: 4 })
     expect(JSON.stringify(backup)).not.toContain('other-app-key')
+  })
+
+  it.each([
+    ['missing', null],
+    ['older', '0'],
+    ['malformed', 'not-a-version'],
+    ['newer', '2'],
+  ])('rejects a %s persisted data-model marker', async (_label, marker) => {
+    if (marker === null) localStorage.removeItem('major-data-model-version')
+    else localStorage.setItem('major-data-model-version', marker)
+    await expect(createBackupSnapshot()).rejects.toThrow(/data-model version|data-model marker/i)
   })
 
   it('captures all three stores with identities, opaque metadata, and exact story image bytes and MIME types', async () => {
@@ -55,10 +68,10 @@ describe('application backup snapshot', () => {
 
     expect(backup.indexedDb.attempts).toEqual([attempts])
     expect(backup.indexedDb.mnemonics).toEqual([{
-      targetId: canonical.targetId, text: 'canonical', image: { type: 'blob', mimeType: 'image/webp', base64: btoa(String.fromCharCode(...canonicalBytes)) }, updatedAt: 456, legacyTag: { untouched: true },
+      targetId: canonical.targetId, text: 'canonical', image: { $memoBackupBlobV1: true, mimeType: 'image/webp', base64: btoa(String.fromCharCode(...canonicalBytes)) }, updatedAt: 456, legacyTag: { untouched: true },
     }])
     expect(backup.indexedDb.pi_stories).toEqual([{
-      seg: 7, text: 'legacy', image: { type: 'blob', mimeType: 'image/jpeg', base64: btoa(String.fromCharCode(...legacyBytes)) }, unknown: 'historical',
+      seg: 7, text: 'legacy', image: { $memoBackupBlobV1: true, mimeType: 'image/jpeg', base64: btoa(String.fromCharCode(...legacyBytes)) }, unknown: 'historical',
     }])
   })
 
@@ -80,7 +93,7 @@ describe('application backup snapshot', () => {
     tx2.objectStore('mnemonics').clear()
     await txDone(tx2)
     const empty = await createBackupSnapshot()
-    expect(empty.localStorage).toEqual({ 'major-attempts-migrated': '1' })
+    expect(empty.localStorage).toEqual({ 'major-attempts-migrated': '1', 'major-data-model-version': '1' })
     expect(empty.indexedDb).toEqual({ attempts: [], mnemonics: [], pi_stories: [] })
   })
 
@@ -95,6 +108,34 @@ describe('application backup snapshot', () => {
     tx.objectStore('attempts').put({ id: 1, key: 'opaque', at: 1, ok: true, ms: 2, notJson: 1n })
     await txDone(tx)
     await expect(createBackupSnapshot()).rejects.toThrow('Unsupported value')
+  })
+
+  it('encodes Blobs only at top-level story image fields and rejects reserved marker collisions', async () => {
+    const db = await getDb()
+    const tx = db.transaction(['attempts', 'mnemonics'], 'readwrite')
+    tx.objectStore('mnemonics').put({ targetId: 'pi:segment:1', metadata: { image: new Blob(['nested']) } })
+    await txDone(tx)
+    await expect(createBackupSnapshot()).rejects.toThrow('Unsupported Blob value')
+
+    const clear = db.transaction(['attempts', 'mnemonics'], 'readwrite')
+    clear.objectStore('mnemonics').clear()
+    clear.objectStore('attempts').put({ id: 1, key: 'opaque', at: 1, ok: true, ms: 2, image: new Blob(['attempt']) })
+    await txDone(clear)
+    await expect(createBackupSnapshot()).rejects.toThrow('Unsupported Blob value')
+
+    const clearAgain = db.transaction(['attempts', 'mnemonics'], 'readwrite')
+    clearAgain.objectStore('attempts').clear()
+    clearAgain.objectStore('mnemonics').put({ targetId: 'pi:segment:1', image: { $memoBackupBlobV1: true, mimeType: 'image/png', base64: 'AA==' } })
+    await txDone(clearAgain)
+    await expect(createBackupSnapshot()).rejects.toThrow('Ambiguous reserved Blob marker')
+  })
+
+  it.each([[-0], [Number.MAX_SAFE_INTEGER + 1], [NaN], [Infinity]])('rejects a number that JSON cannot preserve losslessly: %s', async value => {
+    const db = await getDb()
+    const tx = db.transaction('attempts', 'readwrite')
+    tx.objectStore('attempts').put({ id: 1, key: 'opaque', at: 1, ok: true, ms: 2, number: value })
+    await txDone(tx)
+    await expect(createBackupSnapshot()).rejects.toThrow('cannot round-trip losslessly')
   })
 
   it('rejects a readonly transaction failure instead of returning a partial backup', async () => {

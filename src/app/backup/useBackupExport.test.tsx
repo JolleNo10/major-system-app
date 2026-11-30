@@ -21,12 +21,28 @@ afterEach(() => {
 })
 
 function Harness() {
-  const backup = useBackupExport()
+  const backup = useBackupExport(true)
   const [, render] = useState(0)
-  return createElement('button', { disabled: backup.busy, onClick: () => { void backup.run(); render(n => n + 1) } }, backup.busy ? 'Creating backup…' : 'Download backup')
+  return createElement('div', null,
+    createElement('button', { disabled: backup.busy, onClick: () => { void backup.run(); render(n => n + 1) } }, backup.busy ? 'Creating backup?' : 'Download backup'),
+    backup.error && createElement('p', { role: 'alert' }, 'Backup failed: ' + backup.error),
+  )
 }
 
 describe('backup export operation', () => {
+  it('exposes backup failures as visible errors', async () => {
+    createBackupJson.mockRejectedValue(new Error('Attempt migration did not complete.'))
+    const mount = document.createElement('div')
+    document.body.append(mount)
+    act(() => { root = createRoot(mount); root.render(createElement(Harness)) })
+    await act(async () => {
+      mount.querySelector('button')!.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(mount.querySelector('[role="alert"]')?.textContent).toBe('Backup failed: Attempt migration did not complete.')
+  })
+
   it('shares one in-flight operation and resets its busy state after download', async () => {
     let resolveJson!: (json: string) => void
     createBackupJson.mockImplementation(() => new Promise<string>(resolve => { resolveJson = resolve }))

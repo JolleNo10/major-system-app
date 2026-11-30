@@ -105,11 +105,33 @@ describe('Settings controls', () => {
     renderSettings()
 
     expect(mount.textContent).toContain('Complete application backup')
-    expect(mount.textContent).toContain('canonical and historical Pi stories')
+    expect(mount.textContent).toContain('canonical and historical Pi story records')
     expect([...mount.querySelectorAll('button')].find(button => button.textContent?.trim().startsWith('Creating backup'))?.disabled).toBe(true)
     expect(mount.querySelector('[role="alert"]')?.textContent).toBe('Backup failed: The database could not be read.')
     backup.busy = false
     backup.error = null
+  })
+
+  it('requires Home for backup creation', () => {
+    backup.busy = false
+    renderSettings({}, false)
+
+    expect(mount.textContent).toContain('Return Home and wait for any app update to finish before creating a backup.')
+    expect(getButton('Download backup').disabled).toBe(true)
+    expect(getButton('Check for updates').disabled).toBe(false)
+  })
+
+  it('blocks backup during PWA work', () => {
+    renderSettings({ busy: true }, false)
+    expect(getButton('Download backup').disabled).toBe(true)
+  })
+
+  it('blocks manual PWA updates during backup', () => {
+    backup.busy = true
+    renderSettings({}, true)
+    expect([...mount.querySelectorAll('button')].find(button => button.textContent?.trim().startsWith('Creating backup'))?.disabled).toBe(true)
+    expect(getButton('Check for updates').disabled).toBe(true)
+    backup.busy = false
   })
 
   it('starts a backup from settings', () => {
@@ -129,13 +151,13 @@ describe('Settings controls', () => {
   })
 })
 
-function renderSettings(pwaOverrides: Partial<PwaUpdate> = {}): void {
+function renderSettings(pwaOverrides: Partial<PwaUpdate> = {}, backupAvailable = true): void {
   mount = document.createElement('div')
   document.body.append(mount)
   act(() => {
     root = createRoot(mount)
     root.render(createElement(SettingsProvider, null,
-      createElement(SettingsOverlay, { onClose: vi.fn(), pwa: { ...pwa, ...pwaOverrides }, backup }),
+      createElement(SettingsOverlay, { onClose: vi.fn(), pwa: { ...pwa, ...pwaOverrides }, backup, backupAvailable }),
     ))
   })
 }

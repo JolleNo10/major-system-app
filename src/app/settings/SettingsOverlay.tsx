@@ -17,9 +17,10 @@ interface Props {
   onClose: () => void
   pwa: PwaUpdate
   backup: BackupExportState
+  backupAvailable: boolean
 }
 
-export function SettingsOverlay({ onClose, pwa, backup }: Props) {
+export function SettingsOverlay({ onClose, pwa, backup, backupAvailable }: Props) {
   const { settings, update } = useSettings()
 
   const factor = settings.masteryLatencyFactor
@@ -205,11 +206,13 @@ export function SettingsOverlay({ onClose, pwa, backup }: Props) {
             <section>
               <h3 className="font-semibold text-zinc-100 mb-1">Complete application backup</h3>
               <p className="text-sm text-zinc-500 mb-4">
-                Includes all Memo local data, practice attempts, and canonical and historical Pi stories with their images.
+                {backupAvailable
+                  ? 'Includes every Memo localStorage entry beginning with major-, all practice attempts, and canonical and historical Pi story records with images.'
+                  : 'Return Home and wait for any app update to finish before creating a backup.'}
               </p>
               <button
                 onClick={() => { void backup.run() }}
-                disabled={backup.busy}
+                disabled={backup.busy || !backupAvailable}
                 className="px-3 min-h-[36px] rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 hover:text-zinc-100 hover:border-zinc-500 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {backup.busy ? 'Creating backup…' : 'Download backup'}
@@ -251,8 +254,8 @@ export function SettingsOverlay({ onClose, pwa, backup }: Props) {
 
             <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => { void pwa.checkForUpdate() }}
-                disabled={pwa.busy}
+                onClick={() => { if (!backup.busy) void pwa.checkForUpdate() }}
+                disabled={pwa.busy || backup.busy}
                 className="px-3 min-h-[36px] rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 hover:text-zinc-100 hover:border-zinc-500 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {pwa.busy ? updateStatus : 'Check for updates'}

@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { createBackupJson, downloadBackupFile } from './backup'
 
 export interface BackupExportState {
@@ -7,13 +7,17 @@ export interface BackupExportState {
   run: () => Promise<void>
 }
 
-export function useBackupExport(): BackupExportState {
+export function useBackupExport(available: boolean): BackupExportState {
   const running = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function run(): Promise<void> {
     if (running.current) return
+    if (!available) {
+      setError('Backup is unavailable. Return Home and wait for any app update to finish.')
+      return
+    }
     running.current = true
     setBusy(true)
     setError(null)
