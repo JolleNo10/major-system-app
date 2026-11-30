@@ -19,7 +19,7 @@ afterEach(() => {
 describe('SettingsProvider updates', () => {
   it('does not write on mount and merges consecutive updates with one persistence write each', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
-    localStorage.setItem('major-settings', JSON.stringify({ worldCountriesFuzzyAnswerMatching: false }))
+    localStorage.setItem('major-settings', JSON.stringify({ opaquePreference: { retained: true } }))
     setItem.mockClear()
     const mount = document.createElement('div')
     document.body.append(mount)
@@ -39,7 +39,7 @@ describe('SettingsProvider updates', () => {
     expect(JSON.parse(localStorage.getItem('major-settings')!)).toMatchObject({
       masteryLatencyFactor: 1.9,
       offlineMode: true,
-      worldCountriesFuzzyAnswerMatching: false,
+      opaquePreference: { retained: true },
     })
   })
 })

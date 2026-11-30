@@ -71,23 +71,18 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(s: Settings): void {
-  // Keep existing geography preferences opaque for recovery with an older release.
-  // Absent values stay undefined and are omitted by JSON.stringify.
-  const {
-    worldCountriesFuzzyAnswerMatching,
-    worldCountriesNewItemsPerSet,
-    worldCountriesIncludedEntityGroups,
-  } = readJSON<Record<string, unknown> | null>(KEY, null) ?? {}
+  const persisted = readJSON<unknown>(KEY, null)
+  const existing = persisted !== null && typeof persisted === 'object' && !Array.isArray(persisted)
+    ? persisted as Record<string, unknown>
+    : {}
 
   safeSet(KEY, JSON.stringify({
+    ...existing,
     masteryLatencyFactor: s.masteryLatencyFactor,
     maxPiDigits: s.maxPiDigits,
     offlineMode: s.offlineMode,
     piPairsPerAnswer: s.piPairsPerAnswer,
     piMaintainBatchSegs: s.piMaintainBatchSegs,
     sessionUnmasteredShare: s.sessionUnmasteredShare,
-    worldCountriesFuzzyAnswerMatching,
-    worldCountriesNewItemsPerSet,
-    worldCountriesIncludedEntityGroups,
   }))
 }

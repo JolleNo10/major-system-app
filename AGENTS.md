@@ -276,7 +276,7 @@ found an unrelated issue.
 
 Tests should protect meaningful behavior rather than freeze presentation.
 Strong candidates include domain calculations, mastery/progress, scheduling,
-ordering, persistence, geography membership/invariants, map ID mappings and
+ordering, persistence, feature membership/invariants, stable ID mappings and
 adapters, state transitions, meaningful keyboard behavior, user workflows, and
 previously observed regressions.
 

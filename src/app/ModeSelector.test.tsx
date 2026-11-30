@@ -61,11 +61,10 @@ function AppHarness() {
 }
 
 describe('ModeSelector application grouping', () => {
-  it('keeps Pi accessible and omits World Countries from the front page', () => {
+  it('keeps Pi accessible from the front page', () => {
     const onSelectMode = vi.fn()
     mount(createElement(SelectorHarness, { onSelectMode }))
 
-    expect(document.body.textContent).not.toContain('World Countries')
     expect(document.body.textContent).toContain('Memo · Recite · Maintain · Anchors')
     act(() => findButton('Pi').click())
     expect(onSelectMode).toHaveBeenCalledWith('pi-digits')

@@ -14,20 +14,20 @@ describe('application data-migration registry', () => {
     expect(CURRENT_DATA_MODEL_VERSION).toBe(1)
   })
 
-  it('advances the marker and preserves stored geography and Major System data', async () => {
-    const geographyAttempt = {
+  it('advances the marker and preserves historical records and active data', async () => {
+    const historicalAttempt = {
       at: 100,
       ok: true,
       ms: 500,
       evidenceKind: 'recall',
-      attemptType: 'geography-recall',
+      attemptType: 'historical-recall',
       localDate: '2024-02-03',
       source: { migrationFixture: true },
     }
-    await addAttemptRawOrThrow('world-countries:country-to-capital:NO', geographyAttempt)
+    await addAttemptRawOrThrow('legacy:opaque-record:alpha', historicalAttempt)
     await addAttemptRawOrThrow('enc:12', { at: 200, ok: false, ms: 800 })
     const mnemonic = {
-      targetId: 'geo:country:NO',
+      targetId: 'legacy:opaque-story:alpha',
       text: 'Personal association',
       image: null,
       updatedAt: 100,
@@ -39,11 +39,11 @@ describe('application data-migration registry', () => {
     await txDone(tx)
     const readMnemonic = () => reqToPromise(db.transaction('mnemonics').objectStore('mnemonics').get(mnemonic.targetId))
     expect(await readMnemonic()).toEqual(mnemonic)
-    const savedOrder = '{"continentOrder":["europe"],"updatedAt":100}'
-    localStorage.setItem('world-countries-world-metadata', savedOrder)
+    const savedMetadata = '{"recordOrder":["alpha"],"updatedAt":100}'
+    localStorage.setItem('legacy-opaque-metadata', savedMetadata)
     const attempts = await getAllAttemptsOrThrow()
-    const persistedGeographyAttempt = attempts.find(({ key }) => key === 'world-countries:country-to-capital:NO')
-    expect(persistedGeographyAttempt).toMatchObject({ key: 'world-countries:country-to-capital:NO', ...geographyAttempt })
+    const persistedHistoricalAttempt = attempts.find(({ key }) => key === 'legacy:opaque-record:alpha')
+    expect(persistedHistoricalAttempt).toMatchObject({ key: 'legacy:opaque-record:alpha', ...historicalAttempt })
 
     expect(readDataModelVersion()).toBe(0)
     await expect(runDataMigrations(0, APP_DATA_MIGRATIONS, writeDataModelVersion)).resolves.toBe(1)
@@ -51,6 +51,6 @@ describe('application data-migration registry', () => {
     expect(readDataModelVersion()).toBe(1)
     expect(await getAllAttemptsOrThrow()).toEqual(attempts)
     expect(await readMnemonic()).toEqual(mnemonic)
-    expect(localStorage.getItem('world-countries-world-metadata')).toBe(savedOrder)
+    expect(localStorage.getItem('legacy-opaque-metadata')).toBe(savedMetadata)
   })
 })

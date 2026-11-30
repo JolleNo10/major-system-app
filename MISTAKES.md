@@ -1,22 +1,28 @@
 # Recording attempt metadata in tests
 
-- The migration regression test passed in Vitest but failed the production typecheck because its fixture sent `evidenceKind` through the scoring store's narrower attempt type. Use `core/learning`'s `recordAttemptOrThrow` for fixtures with evidence metadata and include the typecheck when verifying new TypeScript tests.
+- A migration regression test passed in Vitest but failed the production typecheck because its fixture did not match the persistence API's declared input type. Keep fixtures aligned with the API contract and include typechecking when verifying new TypeScript tests.
 
 # Async UI test synchronization
 
 - A single event-loop tick is not evidence that an asynchronous `FileReader` operation and its React state update have rendered. Synchronize test helpers with the expected observable DOM state, keep the asynchronous yielding inside `act(...)`, and use a timeout only as a failure guard.
 
-# Recite map source ownership
+# State and milestone semantics
 
-- A performance optimization forced multi-continent Random Recite onto the World SVG, which dropped regional microstate geometry and task assistance. Map asset selection must follow the active target Country's Continent; optimize source switching separately from target framing.
+- Keep cumulative evidence and current proficiency as separate derived facts. Test failure transitions, including evidence that should not count toward the milestone.
+- Derive milestone meaning from the state it describes, not an item's position in an authored order. When a test names a positional proxy, express the underlying condition and verify that a regression test fails against the unfixed behavior.
+- When adding an ordered state, test the transition into it as well as transitions out. A state that no ordinary user sequence can produce may be a data-gap marker or dead state.
 
-# Adaptive target framing
+# CSS layout and rendering diagnostics
 
-- The adaptive regional scale check used the full Country bounding box even when target-centric selection had chosen a representative task component. Keep legibility checks aligned with `TargetComponentSelection`, while retaining full geometry only as the fallback for ordinary targets without a semantic selection.
+- The display: contents rule removes an element's box but not its place in the DOM tree, so selectors can still match through it. Recheck selector specificity when changing layout wrappers.
+- A code path can remain active through styles even after its intended caller is removed. Remove the dead branch instead of preserving its styles around it.
+- DOM structure tests in jsdom do not establish rendered dimensions. For layout defects, assert structural contracts and recognize that pixel sizing needs a rendering environment when visual evidence is requested.
+- Sizing descendants through a fixed chain of flex wrappers encodes exact DOM depth. Avoid depending on wrapper depth, and account for positioned ancestors that become containing blocks.
+- Count generated elements and duplicated geometry before tuning rendering effects. JavaScript timers around DOM writes do not measure later style, layout, or raster work; name animation-frame timings as frame opportunities, not completed paint.
 
-# Map test fixtures
+# Combining authored SVG paths
 
-- Synthetic SVG map fixtures must wrap each Country path and its label in a separate parent element. `SvgMapController` deliberately ignores a wrapper containing multiple paths, so that markup cannot exercise Country interaction.
+- When converting a relative moveto command to an absolute moveto, only its first coordinate pair becomes absolute; later implicit pairs remain relative linetos. Promote only the first pair and verify the resulting coordinates numerically against the source paths.
 
 # Answer mode test fixtures
 
@@ -31,7 +37,7 @@ about what was outside the request.
 
 - Never infer a file's length from a ranged read. A read of the first 101 lines of `src/architecture/dependencyRules.ts` was mistaken for the whole file, producing a false report that an exported function was missing; the file is 135 lines and exports it. Get the line count first, or read the file whole.
 - Treat the workspace structure listing as truncated. Counting `docs/archive/adr/` entries from that elided tree gave 46 ADRs; there are 31. Count with `Get-ChildItem docs/archive/adr -File -Filter '0*.md'`.
-- A `catch` block's location is not evidence that an error is swallowed. Read the handler body and confirm whether its state reaches the DOM. `GeographyMnemonicEditor` and `InlineOrderEditor` both keep the draft and render `role="alert"`, and were wrongly reported as failing silently.
+- A `catch` block's location is not evidence that an error is swallowed. Read the handler body and confirm whether its state reaches the DOM. `InlineOrderEditor` keeps the draft and renders `role="alert"`, and were wrongly reported as failing silently.
 - `grep_search` can miss matches that exist on disk. When a negative result is load-bearing, confirm with `Select-String` against the files themselves.
 - Negative and counting claims need exhaustive evidence, not a sample. State the command that establishes such a claim; if there is none, the claim is not established.
 - Findings from a subagent are leads, not evidence. Re-verify first-hand before any of it is reported.
@@ -39,27 +45,6 @@ about what was outside the request.
 - `Test-Path 'src/features/*/index.ts'` returns `True` through glob expansion and cannot show that a literal path exists. Use it only on concrete paths.
 - Prefer encoding a checkable claim as a test over asserting it in prose. `src/architecture/docCitations.test.ts` re-verifies every source path cited by current-state documentation on every run.
 - Do not recursively list `.repowise/` during configuration discovery; it contains large generated databases and vector-index trees. Read known small configuration files such as `.repowise/config.yaml`, or list only the directory's immediate children.
-
-# Current mastery is not historical Learning
-
-- A World Countries fallback initially used current post-failure mastery to decide whether a learner had already established a Learning layer, so a later mistake reopened the Journey. The root cause was conflating a current proficiency boundary with the historical fact that the two-date explicit free-recall requirement had been met before.
-- Keep cumulative Learning/Journey evidence and current Mastery/Review evidence as separate derived facts. Test both sides of every failure transition, including the recognition-only and same-day exclusions.
-
-# Expanded map layout: five fixes that each missed the cause
-
-Expanding the World Countries map left the map as a short band with the dock
-ballooned below it. Five consecutive commits reshaped the flex chain from
-`[data-map-surface-presentation="expanded"]` down to the `<svg>` without fixing
-it, because each assumed the map was sized wrongly. The map was sized correctly
-and starved by a sibling: `[data-map-surface-dock-row] > [data-map-surface-dock]`
-(specificity 0,3,0) beat `[data-map-surface-dock]` (0,2,0), so the dock carried
-`flex: 1 1 auto` and split the free space with the map.
-
-- `display: contents` removes an element's box but not its place in the DOM tree. Selectors still match through it, so a rule written for a wrapper's layout keeps applying after that wrapper stops generating a box. Two rules that "obviously" cannot both apply is the shape of this bug.
-- A feature no caller uses still runs. `expandedCompanion` was dead in production, which is exactly why its CSS was never exercised and never noticed as wrong. Deleting the dead branch removed the bug; scoping the selectors around it would have preserved the trap.
-- `src/app/index.css` is imported by no test, and jsdom computes no heights. Every one of the five attempts shipped a green suite against a visibly broken screen. For a layout defect, assert the structural contract (what is a child of what) in jsdom and confirm the pixels in a browser; a passing suite is not evidence either way.
-- Sizing a descendant through a chain of `flex: 1 1 0%` wrappers encodes an exact DOM depth. `GeographyOverviewMap` nests one level, `DrillSession` and `PracticeSession` two, so the same CSS collapsed the map to zero height on those screens. Absolute positioning alone does not fix it either: a `position: relative` wrapper captures the box as its containing block. Take the wrapper chain out of box generation (`*:has(.world-map-svg) { display: contents }`) so depth cannot matter.
-- Before re-adding a mechanism, check whether it was already removed. The slot-measuring camera fit proposed for this bug was `getMapSlotAspect()`, deleted hours earlier in `ba1d314`; it also would not have enlarged the map, because `fitViewBoxToAspect` only expands the viewBox and `preserveAspectRatio="meet"` renders the result at the same scale. Size the box to the camera, not the camera to the box.
 
 # Shared feedback contracts
 
@@ -86,26 +71,6 @@ and starved by a sibling: `[data-map-surface-dock-row] > [data-map-surface-dock]
   the repository's native DOM assertions and anchor repeated edits on the
   enclosing test name or a unique nearby assertion.
 
-# Positional proxies for state predicates
-
-- The Continent completion badge did not re-fire when a learner relearned a
-  Subregion of an already-complete Continent. The Relearn path asked "is this
-  the last Subregion in the effective Continent order?"
-  (`completedRunIsFinalContinentSubregion`) instead of "is this Continent fully
-  learned?", even though the curriculum path next to it already used the real
-  readiness predicate. A positional proxy is wrong in both directions: no
-  celebration for any other Subregion of a complete Continent, and the big
-  Continent celebration for the last Subregion of an incomplete one. Derive
-  milestone semantics from the state they describe; authored order carries no
-  completion meaning.
-- Two fix attempts failed because the tests encoded the proxy. `'uses the
-  Subregion celebration for a non-final Relearn in a fully learned Continent'`
-  asserted the defect as intended behaviour, so every correct fix turned it red
-  and every green fix preserved the bug. When a test names a proxy
-  (`non-final`, `last`, `first`) rather than the condition it stands for,
-  re-express the test before changing the code, and confirm a new regression
-  test fails against the unfixed source.
-
 # Windows text transport
 
 - A multiline PowerShell-to-Python edit converted some non-ASCII arrows and
@@ -116,23 +81,17 @@ and starved by a sibling: `[data-map-surface-dock-row] > [data-map-surface-dock]
 
 # App-wide logical data migrations
 
-World Countries attempt-provenance conversion was attached to the feature
-composition boundary, so normal feature entry repeatedly reconsidered and
-could re-execute compatibility work. The root cause was treating a logical
-data-model migration as ongoing feature behavior rather than a versioned
-application upgrade; retaining historical Country-population memberships
-then made active-membership-only reruns part of the design. Logical persisted
-data migrations must use the single app-level versioned registry and gate,
-convert the complete persisted model owned by each converter, remain
-retry-safe within a step, and advance the global version only after success.
-Normal feature entry must never decide whether an old logical model still
-needs conversion.
+A logical data migration was attached to feature composition, so ordinary
+feature entry could repeatedly reconsider compatibility work. Treat persisted
+model changes as versioned application upgrades: use the app-level registry
+and gate, convert the complete model owned by each step, make retries safe,
+and advance the global version only after success.
 
 # Development performance diagnostics
 
-- **What happened:** A temporary World Countries diagnostic ran from an
+- **What happened:** A temporary diagnostic ran from an
   automatic React effect and evaluated detailed status traces for every
-  Country/core-skill target in scope.
+  target in scope.
 - **Why it was a problem:** Evaluator traces cost substantially more than
   ordinary status derivation and ran whenever Today dependencies changed.
   That made development performance less representative and could mask the
@@ -140,69 +99,6 @@ needs conversion.
 - **Prevention:** Keep heavy traces explicit/on-demand. Automatic DEV
   instrumentation should time existing work with lightweight timers and small
   summaries rather than derive whole-dataset state just for logging.
-
-# Incremental World Countries map hover
-
-- **What happened:** The incremental-hover fix removed the full render, but
-  World Continent hover still used `feMorphology` across 40 to 50+ Countries.
-  It also labeled a nested-`requestAnimationFrame` measurement `paint`, though
-  that callback does not prove rasterization is visible.
-- **Root cause:** We measured JavaScript/DOM work without accounting for the
-  browser cost of large filtered groups; the log name overstated what an
-  animation-frame callback guarantees.
-- **Prevention:** Choose transient effects whose browser cost scales with the
-  semantic shape. Name animation-frame timings as frame opportunities, not
-  completed paint.
-
-# World Countries map cost lived in generated geometry
-
-- **What happened:** Three rounds of World map performance work tuned the
-  transient effect (`feMorphology`, then a luminance mask, then retaining the
-  result) while the dominant cost stayed untouched: the presentation
-  pre-materialized a clone of every member Country path. Outer boundaries
-  cloned each member twice per Continent and inner glows cloned each Country
-  path 37 times, so the 209-path World map carried well over a thousand
-  generated complex paths before any interaction.
-- **Root cause:** The effects were reviewed as pictures rather than as element
-  counts, and the DEV timers only measured JavaScript. Setting inline styles
-  and appending nodes marks work for the browser's later style, layout and
-  raster phases, so `performance.now()` deltas around that work systematically
-  under-report it and made the instrumentation look innocent.
-- **Prevention:** For map presentation, count the generated elements and the
-  geometry they duplicate before tuning the effect, and check whether the
-  count scales with Country population or learner progress. Do not treat a
-  JavaScript timer as evidence that DOM-producing work is cheap.
-
-# Concatenating authored SVG path data
-
-- **What happened:** Combining member Country paths into one path initially
-  promoted a leading lowercase `m` by uppercasing the whole command.
-- **Root cause:** A path's first moveto is absolute even when authored
-  lowercase, but only its *first coordinate pair* is. Any further pairs in
-  that command are implicit relative linetos, and `M`'s implicit lineto is
-  absolute, so uppercasing turned them into absolute coordinates. 158 of the
-  209 World paths are authored lowercase.
-- **Prevention:** When concatenating authored path data, promote only the
-  leading coordinate pair and move the remainder into an explicit `l`. Verify
-  geometry transforms numerically against the real asset - evaluating every
-  absolute point of the combined path against the members rendered separately
-  catches this, while a rendered screenshot may not.
-
-# A status that another layer overwrote
-
-- **What happened:** World Countries carried an `unpractised` proficiency,
-  shown as "Early recall", that was effectively unreachable: finishing guided
-  Learning wrote acquisition evidence which immediately pushed the band to
-  `weak`. The status only ever surfaced as a data gap, and `weak` silently
-  conflated "just taught" with "keeps failing".
-- **Root cause:** The state machine's floor and the thing that set its
-  starting value lived in different concerns, so adding the floor was not
-  enough to make it reachable. Nothing tested the transition *into* the floor,
-  only the transitions out of it.
-- **Prevention:** When a state is added to an ordered scale, assert the entry
-  transition, not just the exits. If a state cannot be produced by any
-  ordinary sequence of user actions, it is not a status - it is either a
-  data-gap marker that should be named as one, or dead.
 
 # A test helper outside the TypeScript target
 

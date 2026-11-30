@@ -140,10 +140,6 @@ learning.
 | `pi/` | Memo, Recite, Anchors, and Maintain workflows for Pi | `@/features/pi` |
 | `cards/` | Themed and PAO card systems, including card identities and rank selection | `@/features/cards` |
 
-World Countries now belongs to a separate application. Keeping a disabled
-geography mode in Memo would leave its runtime and workflows in two products.
-See [PERSISTENCE.md](PERSISTENCE.md) for historical data retention.
-
 External consumers import a feature through its barrel. Internal code imports
 directly from the owning module. Keep barrels small and add exports only for a
 demonstrated cross-feature or app consumer.

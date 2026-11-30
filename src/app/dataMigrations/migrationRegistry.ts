@@ -4,8 +4,8 @@ export const APP_DATA_MIGRATIONS = [
   {
     fromVersion: 0,
     toVersion: 1,
-    // The original converter only updated the removed World Countries feature.
-    // Keep this retired step to preserve the monotonic app data-model version.
+    // Retain the retired no-op step so the app data-model version stays monotonic
+    // and existing version-0 data follows the same upgrade contract.
     migrate: () => Promise.resolve(),
   },
 ] satisfies readonly AppDataMigration[]

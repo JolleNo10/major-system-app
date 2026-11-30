@@ -46,8 +46,8 @@ Significant object stores:
 
 | Store | Purpose and identity |
 | --- | --- |
-| `attempts` | Append-heavy answer evidence keyed by an auto ID and indexed by opaque string `key` and time. New Memo attempts use the fixed 90-day retention window and 200-attempt per-key hard cap. Records may include `evidenceKind` (`recall` or `recognition`), recorded learner-local `localDate`, and opaque `attemptType` provenance; older records may omit these fields. Active identities include `enc:NN`, `dec:NN`, `pi:<position>`, and `piseg:<segment>`; historical `pi:pair:*` and geography namespaces are left untouched. Metadata and namespaces without active runtime consumers remain persisted and are not rewritten by this cleanup. |
-| `mnemonics` | Canonical Pi stories stored as `{targetId, text, image, updatedAt}`, keyed by `pi:segment:<zero-based segment>`. Historical geography records and opaque metadata can also remain in this store. |
+| `attempts` | Append-heavy answer evidence keyed by an auto ID and indexed by opaque string `key` and time. New Memo attempts use the fixed 90-day retention window and 200-attempt per-key hard cap. Records may include `evidenceKind` (`recall` or `recognition`), recorded learner-local `localDate`, and opaque `attemptType` provenance; older records may omit these fields. Active identities include `enc:NN`, `dec:NN`, `pi:<position>`, and `piseg:<segment>`; historical `pi:pair:*` and other opaque namespaces are left untouched. Metadata and namespaces without active runtime consumers remain persisted and are not rewritten by this cleanup. |
+| `mnemonics` | Canonical Pi stories stored as `{targetId, text, image, updatedAt}`, keyed by `pi:segment:<zero-based segment>`. Unrelated historical records and opaque metadata can also remain in this store. |
 | `pi_stories` | Legacy Pi records keyed by zero-based `seg`. This store is retained as a read-only fallback during story reads. Explicit deletion removes both representations. |
 
 The `attempts` store uses the auto-incrementing `id` key path. Its indices
@@ -102,10 +102,9 @@ Logical migrations that need persistence for a conversion may call the
 relevant persistence APIs explicitly. The shared connection and low-level
 schema upgrades stay with the database owner.
 
-The registered `0 -> 1` step is now a no-op. The original World Countries
-attempt-provenance converter applied only to that feature and was retired
-when geography moved to a separate application. Keeping the transition lets
-version `0` users advance and keeps version `1` users on a compatible model.
+The registered `0 -> 1` step is a retired no-op. Keeping the transition lets
+version `0` users advance while preserving the monotonic version contract and
+keeps version `1` users on a compatible model.
 
 The application-wide gate automatically runs pending registered steps in
 order. Each step requires a successful conversion and a strict marker write
@@ -171,19 +170,14 @@ before normal application composition.
   Ordinary interactive `addAttemptRaw` writes and best-effort reads retain
   their non-fatal fallback.
 
-## Historical geography data
+## Historical records and unknown properties
 
-Former World Countries attempts and mnemonics remain in IndexedDB, and local
-storage retains the feature's preferences, custom order, learning milestones,
-membership history, and Recite progress. Memo no longer interprets or writes
-those records. Automatic deletion was rejected because removing the source
-code is independent of retaining data for recovery with an older release.
-
-When saving `major-settings`, Memo carries forward any existing values for
-`worldCountriesFuzzyAnswerMatching`, `worldCountriesNewItemsPerSet`, and
-`worldCountriesIncludedEntityGroups` as opaque legacy properties. They sit
-outside the active settings contract. A previously exported file is the
-supported transfer mechanism to the separate application.
+Persistence cleanup does not delete historical records or rewrite namespaces
+without active consumers. Record metadata remains opaque unless an active owner
+interprets it. Settings loading exposes only active Memo settings; saving
+preserves unknown properties from the latest valid object in `major-settings`
+and overwrites active settings with their current values. Missing, malformed,
+or non-object settings data is treated as an empty object during saves.
 
 ## Backup, import, and export
 

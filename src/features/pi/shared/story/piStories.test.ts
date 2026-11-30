@@ -122,15 +122,15 @@ describe('Pi story persistence', () => {
 })
 
 describe('Pi story backups', () => {
-  it('lists and exports the merged Pi collection in segment order while preserving historical geography', async () => {
-    const geography = {
-      targetId: 'geo:country:NO',
-      text: 'Historical geography story',
-      image: new Blob(['map'], { type: 'image/webp' }),
+  it('lists and exports the merged Pi collection in segment order while preserving unrelated namespace records', async () => {
+    const unrelatedRecord = {
+      targetId: 'external:opaque-record:alpha',
+      text: 'Unrelated stored record',
+      image: new Blob(['opaque'], { type: 'image/webp' }),
       updatedAt: 100,
       source: { retired: true },
     }
-    await seed(canonicalStore, geography)
+    await seed(canonicalStore, unrelatedRecord)
     await seed(canonicalStore, { targetId: 'pi:segment:0x10', text: 'Invalid ID', image: null, updatedAt: 1 })
     await seed(legacyStore, { seg: 2, text: 'Legacy only', image: null, updatedAt: 1 })
     await seed(legacyStore, { seg: 10, text: 'Legacy duplicate', image: null, updatedAt: 1 })
@@ -152,10 +152,10 @@ describe('Pi story backups', () => {
 
     expect(await importStories(await backup.text())).toBe(2)
     expect(await read(canonicalStore, 'pi:segment:2')).toMatchObject({ text: 'Legacy only' })
-    const retained = await read(canonicalStore, geography.targetId) as typeof geography
-    expect(retained).toEqual(geography)
+    const retained = await read(canonicalStore, unrelatedRecord.targetId) as typeof unrelatedRecord
+    expect(retained).toEqual(unrelatedRecord)
     expect(retained.image.type).toBe('image/webp')
-    expect(await retained.image.text()).toBe('map')
+    expect(await retained.image.text()).toBe('opaque')
   })
 
   it('round-trips text and base64 image bytes and keeps imported metadata out of PiStory', async () => {
@@ -181,7 +181,7 @@ describe('Pi story backups', () => {
   it('resolves padded imports to effective identities and applies equivalent rows in order', async () => {
     await seed(canonicalStore, { targetId: 'pi:segment:4', text: 'Canonical old', image: null, updatedAt: 1 })
     await seed(canonicalStore, { targetId: 'pi:segment:005', text: 'Padded old', image: null, updatedAt: 1 })
-    await seed(canonicalStore, { targetId: 'geo:country:NO', text: 'Historical', image: null, updatedAt: 2 })
+    await seed(canonicalStore, { targetId: 'external:opaque-record:beta', text: 'Unrelated', image: null, updatedAt: 2 })
 
     const rows = [
       { targetId: 'pi:segment:004', text: 'Canonical update', imageDataUrl: null },
@@ -195,7 +195,7 @@ describe('Pi story backups', () => {
     expect(await read(canonicalStore, 'pi:segment:004')).toBeUndefined()
     expect(await read(canonicalStore, 'pi:segment:005')).toMatchObject({ text: 'Last row wins' })
     expect(await read(canonicalStore, 'pi:segment:05')).toBeUndefined()
-    expect(await read(canonicalStore, 'geo:country:NO')).toMatchObject({ text: 'Historical' })
+    expect(await read(canonicalStore, 'external:opaque-record:beta')).toMatchObject({ text: 'Unrelated' })
     expect(JSON.parse(await (await exportStories()).text()).mnemonics).toEqual([
       { targetId: 'pi:segment:4', text: 'Canonical update', imageDataUrl: null },
       { targetId: 'pi:segment:005', text: 'Last row wins', imageDataUrl: null },
@@ -239,7 +239,7 @@ describe('Pi story backups', () => {
     [{ seg: 0 }, 'Expected a version 1 mnemonic export'],
     [{
       version: 1,
-      mnemonics: [{ targetId: 'geo:country:NO', text: 'Other feature', imageDataUrl: null }],
+      mnemonics: [{ targetId: 'external:opaque-record:beta', text: 'Unrelated record', imageDataUrl: null }],
     }, 'Invalid Pi mnemonic target'],
     [{
       version: 1,

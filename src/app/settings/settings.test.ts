@@ -12,45 +12,34 @@ afterEach(() => {
 })
 
 describe('Memo settings persistence', () => {
-  it('keeps retired geography settings out of active settings and preserves their stored values on save', () => {
-    const retiredSettings = {
-      worldCountriesFuzzyAnswerMatching: false,
-      worldCountriesNewItemsPerSet: null,
-      worldCountriesIncludedEntityGroups: ['territories', 'territories', 'unknown'],
+  it('loads only active settings and preserves the latest unknown properties on save', () => {
+    const unknownProperties = {
+      opaquePreference: { enabled: false },
+      historicalValue: null,
+      customMetadata: ['alpha', 'beta'],
     }
-    localStorage.setItem(settingsKey, JSON.stringify({ ...retiredSettings, maxPiDigits: 400 }))
+    localStorage.setItem(settingsKey, JSON.stringify({ ...unknownProperties, maxPiDigits: 400 }))
 
     const active = loadSettings()
     expect(active).toEqual({ ...DEFAULT_SETTINGS, maxPiDigits: 400 })
-    for (const key of Object.keys(retiredSettings)) {
-      expect(active).not.toHaveProperty(key)
-      expect(DEFAULT_SETTINGS).not.toHaveProperty(key)
-    }
+    expect(Object.keys(active).sort()).toEqual(Object.keys(DEFAULT_SETTINGS).sort())
 
-    // Carry forward the latest saved copy even when the active settings were loaded earlier.
-    const latestRetiredSettings = { ...retiredSettings, worldCountriesFuzzyAnswerMatching: true }
-    localStorage.setItem(settingsKey, JSON.stringify(latestRetiredSettings))
+    // Carry forward the latest persisted copy, even when active settings were loaded earlier.
+    const latestUnknownProperties = { ...unknownProperties, opaquePreference: { enabled: true } }
+    localStorage.setItem(settingsKey, JSON.stringify({ ...latestUnknownProperties, maxPiDigits: 900 }))
     saveSettings({ ...active, masteryLatencyFactor: 1.8 })
 
     expect(JSON.parse(localStorage.getItem(settingsKey)!)).toEqual({
+      ...latestUnknownProperties,
       ...active,
       masteryLatencyFactor: 1.8,
-      ...latestRetiredSettings,
     })
   })
 
-  it('carries forward only retired properties that already exist', () => {
-    localStorage.setItem(settingsKey, JSON.stringify({
-      worldCountriesFuzzyAnswerMatching: false,
-      worldCountriesLocationCleanTargetMinimum: 10,
-    }))
-
-    saveSettings(loadSettings())
-
-    expect(JSON.parse(localStorage.getItem(settingsKey)!)).toEqual({
-      ...DEFAULT_SETTINGS,
-      worldCountriesFuzzyAnswerMatching: false,
-    })
+  it.each(['{malformed', 'null', '42', '"text"', '[]'])('safely saves over non-object persisted settings: %s', (raw) => {
+    localStorage.setItem(settingsKey, raw)
+    saveSettings(DEFAULT_SETTINGS)
+    expect(JSON.parse(localStorage.getItem(settingsKey)!)).toEqual(DEFAULT_SETTINGS)
   })
 
   it('round-trips current Major System, Pi and shared settings', () => {
@@ -62,7 +51,6 @@ describe('Memo settings persistence', () => {
       piMaintainBatchSegs: 3,
       offlineMode: true,
     }
-
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     saveSettings(settings)
     expect(JSON.parse(localStorage.getItem(settingsKey)!)).toEqual(settings)

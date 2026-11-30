@@ -82,7 +82,6 @@ describe('Settings controls', () => {
       'Offline mode',
       'App version',
     ]))
-    expect(mount.textContent).not.toContain('World Countries')
 
     const offlineMode = mount.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Offline mode"]')!
     act(() => getButton('10 pairs').click())
