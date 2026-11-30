@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@/app/index.css'
 import App from '@/app/App'
-import { DataMigrationGate } from '@/app/dataMigrations/DataMigrationGate'
+import { ApplicationStartup } from '@/app/backup/ApplicationStartup'
 import { SoundKeyProvider, WordsProvider } from '@/features/major-system'
 import { CardWordsProvider, PaoCardsProvider } from '@/features/cards'
 import { SettingsProvider } from '@/app/settings/SettingsContext'
@@ -10,7 +10,7 @@ import { PageLayoutProvider } from '@/app/layout/PageLayoutContext'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <DataMigrationGate>
+    <ApplicationStartup>
       <SettingsProvider>
         <WordsProvider>
           <CardWordsProvider>
@@ -24,6 +24,6 @@ createRoot(document.getElementById('root')!).render(
           </CardWordsProvider>
         </WordsProvider>
       </SettingsProvider>
-    </DataMigrationGate>
+    </ApplicationStartup>
   </StrictMode>,
 )

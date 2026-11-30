@@ -204,10 +204,11 @@ Export requires successful completion of the existing attempt-readiness result
 without starting or retrying migration. It reads all three stores in one
 readonly transaction. A schema mismatch, storage or transaction read failure,
 localStorage change during collection, or unsupported JSON value fails the
-whole export. The export also reserves the shared PWA update coordinator for
+whole export. The export reserves the shared PWA update coordinator for
 collection and download, refusing to start while an update or authorized reload
-is active. Manual and automatic updates wait while the reservation is held; a
-pending automatic startup check resumes on release. localStorage is compared
+is active. Restore uses the same reservation for its bounded write operation.
+Manual and automatic updates wait while the reservation is held; a pending
+automatic startup check resumes on release. localStorage is compared
 before and after collection; this detects concurrent changes but does not claim
 an atomic snapshot across localStorage and IndexedDB. Export does not write
 persisted data.
@@ -222,18 +223,29 @@ three stores or export rejects visibly.
 All non-image record data must be JSON-compatible and round-trip without
 coercion. Unsupported values, cycles, sparse arrays, non-finite numbers,
 negative zero, unsafe integers, and values omitted or changed by JSON
-serialization reject the export. This is the version-2 serialization contract
-for future restore support; no restore decoder is implemented here.
+serialization reject the export. Restore validates the complete v1 or v2
+payload before writes, decodes the two historical v1 image encodings and the
+v2 image marker only at story image fields, and preserves record identities and
+opaque metadata.
 
-Previously downloaded version-1 backups remain part of the compatibility
-contract for a future restore decoder. Two version-1 implementations exist:
-commit 6dfec9b emitted `{ "type": "blob", "mimeType": string, "base64": string }`,
-which could be ambiguous with an opaque user image object; commit 9755e9f emitted
-`{ "$memoBackupBlobV1": true, "mimeType": string, "base64": string }`. New
-exports use the version-2 reserved marker and do not silently invalidate either
-historical version-1 form. A future restore decoder must account for both
-version-1 representations and the version-2 representation; this step does not
-implement decoding.
+Previously downloaded version-1 backups remain supported. The first
+version-1 implementation emitted
+`{ "type": "blob", "mimeType": string, "base64": string }`, which could be
+ambiguous with an opaque user image object; the later implementation emitted
+`{ "$memoBackupBlobV1": true, "mimeType": string, "base64": string }`.
+Restore recognizes either shape only in a story record's
+top-level image field. New exports retain the version-2 reserved marker.
+
+Restore runs in a dedicated startup state before logical migration, settings,
+or feature providers mount. Settings validates the selected file and requires
+explicit confirmation; it offers the current-data export before replacement
+and instructs users to close other Memo tabs. A small `memo-restore-in-progress` marker is written outside the `major-*`
+namespace before destructive writes. Restore replaces the three existing stores in one readwrite transaction,
+then strictly removes and rewrites only `major-*` localStorage entries. Restore does not merge records or apply retention pruning. Other
+storage is preserved. The marker is cleared only after both persistence
+operations succeed; an interrupted or failed restore keeps startup
+blocked and lets the user select and retry a backup. Successful restore reloads
+the app. There is no automatic rollback or merge.
 
 ## Backup, import, and export
 

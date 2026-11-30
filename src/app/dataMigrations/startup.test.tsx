@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getAllAttemptsOrThrow } from '@/core/scoring/attemptStore'
 import { DATA_MODEL_VERSION_STORAGE_KEY, readDataModelVersion } from './dataModelVersion'
+import { RESTORE_MARKER_KEY } from '@/app/backup/restore'
 
 vi.mock('react-dom/client', async importOriginal => {
   const client = await importOriginal<typeof import('react-dom/client')>()
@@ -139,4 +140,21 @@ it('runs manual update recovery through the coordinator while newer data keeps s
     if (originalServiceWorker) Object.defineProperty(navigator, 'serviceWorker', originalServiceWorker)
     else Reflect.deleteProperty(navigator, 'serviceWorker')
   }
+})
+
+it('blocks normal startup and feature mounting while restore is pending', async () => {
+  const container = document.createElement('div')
+  container.id = 'root'
+  document.body.append(container)
+  localStorage.setItem(RESTORE_MARKER_KEY, '1')
+  const openDb = vi.spyOn(indexedDB, 'open')
+
+  await act(async () => { await import('../main') })
+
+  expect(container.textContent).toContain('A restore was interrupted or is waiting to finish.')
+  expect(container.textContent).toContain('Close other Memo tabs before continuing.')
+  expect(container.querySelector('main')).toBeNull()
+  expect(container.querySelector('input[type="file"]')).not.toBeNull()
+  expect(openDb).not.toHaveBeenCalled()
+  expect(readDataModelVersion()).toBe(0)
 })

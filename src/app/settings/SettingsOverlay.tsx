@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useSettings } from '@/app/settings/SettingsContext'
 import {
   MASTERY_FACTOR_MIN, MASTERY_FACTOR_MAX, MASTERY_FACTOR_STEP, DEFAULT_SETTINGS,
@@ -12,6 +12,7 @@ import { Switch } from '@/core/ui/Switch'
 import { PWA_UPDATE_STATUS_LABELS } from './pwaUpdateStatus'
 import type { PwaUpdate } from '@/app/settings/usePwaUpdate'
 import type { BackupExportState } from '@/app/backup/useBackupExport'
+import { readBackupFile, replaceWithRestoreStartup } from '@/app/backup/restore'
 
 interface Props {
   onClose: () => void
@@ -219,6 +220,7 @@ export function SettingsOverlay({ onClose, pwa, backup, backupAvailable }: Props
               </button>
               {backup.error && <p role="alert" className="text-sm text-rose-400 mt-3">Backup failed: {backup.error}</p>}
             </section>
+            <RestoreBackupControl available={backupAvailable} backup={backup} />
           </SettingsGroup>
           <SettingsGroup label="App">
           <section>
@@ -277,4 +279,58 @@ function SettingsGroup({ label, children }: { label: string; children: ReactNode
       <div className="space-y-8">{children}</div>
     </div>
   )
+}
+
+function RestoreBackupControl({ available, backup }: { available: boolean; backup: BackupExportState }) {
+  const [selected, setSelected] = useState<{ json: string; createdAt: string } | null>(null)
+  const [confirmed, setConfirmed] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function chooseFile(file: File | undefined) {
+    setSelected(null)
+    setConfirmed(false)
+    setError(null)
+    if (!file) return
+    try {
+      const { json, backup: validated } = await readBackupFile(file)
+      setSelected({ json, createdAt: validated.createdAt })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not read the backup file.')
+    }
+  }
+
+  function beginRestore() {
+    if (!selected || !confirmed || !available || backup.busy) return
+    try {
+      replaceWithRestoreStartup(selected.json)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not start restoration.')
+    }
+  }
+
+  return <section>
+    <h3 className="font-semibold text-zinc-100 mb-1">Restore backup</h3>
+    <p className="text-sm text-zinc-500 mb-3">Close other Memo tabs before restoring. Restoration replaces your current Memo data and settings on this device.</p>
+    <label className="block text-sm text-zinc-300">
+      Choose a Memo backup file
+      <input type="file" accept=".json,application/json" onChange={event => { void chooseFile(event.currentTarget.files?.[0]) }} className="mt-2 block w-full text-sm" disabled={!available || backup.busy} />
+    </label>
+    {selected && <div className="mt-4 space-y-3">
+      <p className="text-sm text-cyan-200">Backup date: {new Date(selected.createdAt).toLocaleString()}</p>
+      <p className="text-sm text-amber-200">This will replace all application backup data. Records will not be merged. You can download your current data before continuing.</p>
+      <button type="button" onClick={() => { void backup.run() }} disabled={!available || backup.busy}
+        className="px-3 min-h-[36px] rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 text-sm disabled:opacity-50">
+        {backup.busy ? 'Creating backup...' : 'Download current data first'}
+      </button>
+      <label className="flex items-start gap-3 text-sm text-zinc-300">
+        <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.currentTarget.checked)} />
+        <span>I understand restoration replaces my current Memo data.</span>
+      </label>
+      <button type="button" onClick={beginRestore} disabled={!confirmed || !available || backup.busy}
+        className="px-3 min-h-[36px] rounded-lg bg-rose-800 border border-rose-700 text-zinc-100 text-sm disabled:opacity-50">
+        Restore backup
+      </button>
+    </div>}
+    {error && <p role="alert" className="text-sm text-rose-400 mt-3">Restore failed: {error}</p>}
+  </section>
 }

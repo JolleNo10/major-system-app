@@ -49,6 +49,12 @@ The shared `WordListGrid` receives optional caller-owned accuracy counts.
 The app's Major System reference overlay supplies Major System statistics.
 Themed Cards uses the same grid without accuracy data.
 
+`src/app/backup/ApplicationStartup.tsx` checks for a pending restore before
+rendering the logical compatibility gate. Restore startup blocks normal
+composition and mounts no settings or feature providers; interruption leaves
+the marker set so a backup can be selected and retried. Successful restore
+reloads into the ordinary compatibility gate.
+
 `src/app/dataMigrations/` owns the single application-wide logical compatibility
 gate and its ordered migration registry. The gate automatically runs pending
 registered migrations at startup. Normal providers and feature composition
@@ -134,11 +140,12 @@ event could inherit permission from a completed or timed-out check and interrupt
 learning.
 
 The same coordinator grants a synchronous exclusive data-operation reservation
-for application-wide backup collection. Reservation fails while an update or
-authorized reload owns the coordinator; manual and automatic update operations
-are held while reserved. An automatic startup check whose registration completes
-during backup is deferred until release. The reservation is released after backup
-success or failure, while unsolicited controller changes continue to be observed.
+for application-wide backup collection and restore writes. Reservation fails
+while an update or authorized reload owns the coordinator; manual and
+automatic update operations are held while reserved. An automatic startup check whose registration completes
+during a reserved data operation is deferred until release. The reservation is released after
+backup or restore success or failure, while unsolicited controller changes continue
+to be observed.
 This keeps backup and PWA update/restart operations mutually exclusive without a
 second coordinator.
 
