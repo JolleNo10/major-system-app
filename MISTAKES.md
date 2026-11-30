@@ -26,7 +26,7 @@
 
 # Answer mode test fixtures
 
-- Use the canonical `AnswerMode` values from `src/core/types.ts` (`multiple-choice` or `typing`) in component tests. A Today test initially used the informal value `typed`, which passed at runtime because that prop is currently unused there but failed repository typechecking.
+- Use the canonical `AnswerMode` values from `src/core/types.ts` (`multiple-choice` or `typing`) in component tests. A component test initially used the informal value `typed`, which passed at runtime because that prop is currently unused there but failed repository typechecking.
 
 # Verifying claims about the codebase
 
@@ -37,7 +37,7 @@ about what was outside the request.
 
 - Never infer a file's length from a ranged read. A read of the first 101 lines of `src/architecture/dependencyRules.ts` was mistaken for the whole file, producing a false report that an exported function was missing; the file is 135 lines and exports it. Get the line count first, or read the file whole.
 - Treat the workspace structure listing as truncated. Counting `docs/archive/adr/` entries from that elided tree gave 46 ADRs; there are 31. Count with `Get-ChildItem docs/archive/adr -File -Filter '0*.md'`.
-- A `catch` block's location is not evidence that an error is swallowed. Read the handler body and confirm whether its state reaches the DOM. `InlineOrderEditor` keeps the draft and renders `role="alert"`, and were wrongly reported as failing silently.
+- A `catch` block's location is not evidence that an error is swallowed. Read the handler body through to rendered state; an inline editor may retain its draft and show an alert.
 - `grep_search` can miss matches that exist on disk. When a negative result is load-bearing, confirm with `Select-String` against the files themselves.
 - Negative and counting claims need exhaustive evidence, not a sample. State the command that establishes such a claim; if there is none, the claim is not established.
 - Findings from a subagent are leads, not evidence. Re-verify first-hand before any of it is reported.
@@ -48,7 +48,7 @@ about what was outside the request.
 
 # Shared feedback contracts
 
-- A reverse Quiz reveal test initially expected a session-specific sentence,
+- A reveal test initially expected workflow-specific copy,
   but the shared typed-answer overlay renders the canonical answer with its
   generic `Answer revealed` status. The test was corrected to assert the
   stable semantic output instead; reuse shared feedback components by testing
@@ -93,7 +93,7 @@ and advance the global version only after success.
   automatic React effect and evaluated detailed status traces for every
   target in scope.
 - **Why it was a problem:** Evaluator traces cost substantially more than
-  ordinary status derivation and ran whenever Today dependencies changed.
+  ordinary status derivation and ran whenever screen dependencies changed.
   That made development performance less representative and could mask the
   actual runtime bottleneck.
 - **Prevention:** Keep heavy traces explicit/on-demand. Automatic DEV
@@ -102,7 +102,7 @@ and advance the global version only after success.
 
 # A test helper outside the TypeScript target
 
-- **What happened:** The transfer UI test passed in Vitest but failed typechecking
+- **What happened:** An asynchronous UI test passed in Vitest but failed typechecking
   when it used Promise.withResolvers.
 - **Root cause:** Host Node supports the helper, while the TypeScript project
   declares an ES2020 library baseline.

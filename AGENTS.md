@@ -287,8 +287,8 @@ and avoid brittle assertions of exact presentational structure.
 
 ### Discovery and documentation
 
-- Do not read SVG contents unless the task requires SVG/map asset inspection or
-  modification.
+- Do not inspect bundled asset contents unless the task requires inspecting or
+  modifying the asset.
 - Do not load large generated, static, or data files merely for discovery.
 - Prefer controllers, adapters, stores, components, and relevant tests as
   discovery anchors.
@@ -297,8 +297,6 @@ and avoid brittle assertions of exact presentational structure.
 - Stop discovery once enough context exists to implement the requested change.
 - `docs/archive/` stays out of implementation context. It is frozen history,
   excluded from default search, and never a current-state authority.
-- For map work, inspect adapters/controllers first; inspect bundled SVG source
-  only when the actual asset is relevant.
 
 Implementation does not automatically require architecture documentation:
 
