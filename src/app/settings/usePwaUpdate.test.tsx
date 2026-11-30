@@ -3,7 +3,7 @@
 import { act, createElement, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { __resetPwaUpdateForTests, __setPwaReloadForTests, usePwaUpdate } from './usePwaUpdate'
+import { __resetPwaUpdateForTests, __setPwaReloadForTests, reservePwaDataOperation, usePwaUpdate } from './usePwaUpdate'
 
 class MockWorker extends EventTarget {
   readonly scriptURL = 'https://memo.test/sw.js'
@@ -113,6 +113,50 @@ afterEach(() => {
 })
 
 describe('PWA update lifecycle', () => {
+  it('defers the automatic startup check until a data-operation reservation is released', async () => {
+    registration.active = activeWorker().native
+    let finishRegistration!: (value: ServiceWorkerRegistration) => void
+    container.getRegistration.mockImplementationOnce(() => new Promise(resolve => { finishRegistration = resolve }))
+    render({ offlineMode: false })
+    const release = reservePwaDataOperation()
+    expect(release).toBeTypeOf('function')
+
+    await act(async () => { finishRegistration(registration as unknown as ServiceWorkerRegistration); await Promise.resolve(); await Promise.resolve() })
+    expect(registration.update).not.toHaveBeenCalled()
+    expect(status()).not.toBe('checking')
+
+    act(() => release!())
+    await settle()
+    expect(registration.update).toHaveBeenCalledOnce()
+    expect(status()).toBe('up-to-date')
+  })
+
+  it('blocks manual update requests while a data operation is reserved', async () => {
+    registration.active = activeWorker().native
+    render()
+    await settle()
+    const release = reservePwaDataOperation()
+    expect(release).toBeTypeOf('function')
+
+    await act(async () => { await latest.checkForUpdate() })
+    expect(registration.update).not.toHaveBeenCalled()
+    expect(latest.busy).toBe(false)
+    release!()
+  })
+
+  it('rejects a data-operation reservation while an update is active', async () => {
+    let finishUpdate!: () => void
+    registration.update.mockImplementationOnce(() => new Promise<void>(resolve => { finishUpdate = resolve }))
+    render()
+    await settle()
+    let operation!: Promise<void>
+    act(() => { operation = latest.checkForUpdate() })
+    await settle()
+
+    expect(reservePwaDataOperation()).toBeNull()
+    await act(async () => { finishUpdate(); await operation })
+  })
+
   it('reports unsupported service workers', async () => {
     Reflect.deleteProperty(navigator, 'serviceWorker')
     render({ offlineMode: false })
@@ -429,6 +473,7 @@ describe('PWA update lifecycle', () => {
       await operation
     })
     expect(reload).toHaveBeenCalledOnce()
+    expect(reservePwaDataOperation()).toBeNull()
     await act(async () => { await latest.checkForUpdate() })
     expect(registration.update).not.toHaveBeenCalled()
     expect(replacement.postMessage).toHaveBeenCalledOnce()

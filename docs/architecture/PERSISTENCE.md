@@ -184,9 +184,9 @@ or non-object settings data is treated as an empty object during saves.
 ## Application-wide backup
 
 `src/app/backup/` owns the portable application backup format, strict snapshot
-serialization, and download flow. Version 1 uses the independent `memo-backup`
-format version and records the current logical data-model and IndexedDB schema
-versions in its envelope.
+serialization, and download flow. Its `memo-backup` format version is independent
+of the logical data-model and IndexedDB schema versions. Current exports use
+format version 2 and record both persisted schema markers in the envelope.
 
 The exact boundary is every localStorage entry whose key starts with `major-`,
 plus every record in `attempts`, `mnemonics`, and `pi_stories` from the
@@ -194,34 +194,46 @@ existing `major-system` database. Other localStorage keys, databases, browser
 caches, service-worker state, and ephemeral React state are excluded. The backup
 retains raw localStorage strings, complete stored IndexedDB records and
 identities, and opaque historical records without feature interpretation.
-Story image Blobs are represented only in a story record's top-level `image`
-field by `$memoBackupBlobV1: true`, MIME type, and base64 bytes; null images
-remain null.
+Story image Blobs are encoded only in the top-level `image` field of mnemonic
+and Pi story records as `{ "$memoBackupBlobV2": true, "mimeType": string,
+"base64": string }`; null images remain null. The reserved v2 property is
+rejected on ordinary persisted image objects; the tag is specific to backup
+format version 2.
 
-Export awaits successful completion of the startup attempt-readiness result
-without starting or retrying migration, then reads all three stores in one
-readonly transaction. A schema mismatch, storage or transaction read failure, localStorage change during collection, or unsupported JSON value
-fails the whole export. localStorage is compared before and after collection;
-this detects concurrent changes but does not claim an atomic snapshot across
-localStorage and IndexedDB. Export does not write persisted data.
+Export requires successful completion of the existing attempt-readiness result
+without starting or retrying migration. It reads all three stores in one
+readonly transaction. A schema mismatch, storage or transaction read failure,
+localStorage change during collection, or unsupported JSON value fails the
+whole export. The export also reserves the shared PWA update coordinator for
+collection and download, refusing to start while an update or authorized reload
+is active. Manual and automatic updates wait while the reservation is held; a
+pending automatic startup check resumes on release. localStorage is compared
+before and after collection; this detects concurrent changes but does not claim
+an atomic snapshot across localStorage and IndexedDB. Export does not write
+persisted data.
 
-Before collection, export requires the captured `major-data-model-version` marker to
-exist and, using the existing parser semantics, resolve exactly to the running
-app's current logical model. Missing, malformed, older, or newer markers reject
-the export. The envelope's `dataModelVersion` is that validated captured value.
+Before collection, export validates the captured `major-data-model-version`
+marker with the existing parser semantics and requires it to equal
+`CURRENT_DATA_MODEL_VERSION`. Missing, malformed, older, or newer markers
+reject export. The envelope's `dataModelVersion` comes from that validated
+snapshot. The database schema must match `DB_SCHEMA_VERSION` and the expected
+three stores or export rejects visibly.
 
-Version 1 encodes a story Blob only in the record's top-level `image` field as
-an object with `$memoBackupBlobV1: true`, `mimeType`, and base64 payload. The
-reserved marker is rejected on an ordinary persisted story image object so restore
-can recognize the Blob representation without ambiguity; nested Blobs are
-unsupported. Other record data must be JSON-compatible and round-trip without
-coercion: non-finite numbers, negative zero, unsafe integers, and values omitted
-or changed by JSON serialization reject the export. This defines the version-1
-decoding contract; no restore engine is part of this version.
+All non-image record data must be JSON-compatible and round-trip without
+coercion. Unsupported values, cycles, sparse arrays, non-finite numbers,
+negative zero, unsafe integers, and values omitted or changed by JSON
+serialization reject the export. This is the version-2 serialization contract
+for future restore support; no restore decoder is implemented here.
 
-The backup format version is independent of the logical data-model marker and
-IndexedDB schema version. Existing feature-specific CSV and Pi story exports
-remain owned by their current feature and store owners.
+Previously downloaded version-1 backups remain part of the compatibility
+contract for a future restore decoder. Two version-1 implementations exist:
+commit 6dfec9b emitted `{ "type": "blob", "mimeType": string, "base64": string }`,
+which could be ambiguous with an opaque user image object; commit 9755e9f emitted
+`{ "$memoBackupBlobV1": true, "mimeType": string, "base64": string }`. New
+exports use the version-2 reserved marker and do not silently invalidate either
+historical version-1 form. A future restore decoder must account for both
+version-1 representations and the version-2 representation; this step does not
+implement decoding.
 
 ## Backup, import, and export
 

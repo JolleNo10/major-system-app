@@ -2,22 +2,29 @@
 
 import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { createBackupJson, downloadBackupFile } = vi.hoisted(() => ({ createBackupJson: vi.fn(), downloadBackupFile: vi.fn() }))
+const { createBackupJson, downloadBackupFile, reservePwaDataOperation, releaseReservation } = vi.hoisted(() => ({ createBackupJson: vi.fn(), downloadBackupFile: vi.fn(), reservePwaDataOperation: vi.fn(), releaseReservation: vi.fn() }))
 vi.mock('./backup', () => ({ createBackupJson, downloadBackupFile }))
+vi.mock('@/app/settings/usePwaUpdate', () => ({ reservePwaDataOperation }))
 
 import { useBackupExport } from './useBackupExport'
 
 let root: Root | null = null
 let button: HTMLButtonElement
 
+beforeEach(() => {
+  createBackupJson.mockReset()
+  downloadBackupFile.mockReset()
+  reservePwaDataOperation.mockReset()
+  releaseReservation.mockReset()
+  reservePwaDataOperation.mockReturnValue(releaseReservation)
+})
+
 afterEach(() => {
   act(() => root?.unmount())
   root = null
   document.body.replaceChildren()
-  createBackupJson.mockReset()
-  downloadBackupFile.mockReset()
 })
 
 function Harness() {
@@ -41,6 +48,19 @@ describe('backup export operation', () => {
       await Promise.resolve()
     })
     expect(mount.querySelector('[role="alert"]')?.textContent).toBe('Backup failed: Attempt migration did not complete.')
+    expect(releaseReservation).toHaveBeenCalledOnce()
+  })
+
+  it('does not start collection when a PWA update already owns the coordinator', async () => {
+    reservePwaDataOperation.mockReturnValue(null)
+    const mount = document.createElement('div')
+    document.body.append(mount)
+    act(() => { root = createRoot(mount); root.render(createElement(Harness)) })
+
+    await act(async () => { mount.querySelector('button')!.click(); await Promise.resolve() })
+    expect(createBackupJson).not.toHaveBeenCalled()
+    expect(releaseReservation).not.toHaveBeenCalled()
+    expect(mount.querySelector('[role="alert"]')?.textContent).toContain('PWA update or restart is in progress')
   })
 
   it('shares one in-flight operation and resets its busy state after download', async () => {
@@ -60,6 +80,7 @@ describe('backup export operation', () => {
       button.click()
       await Promise.resolve()
     })
+    expect(reservePwaDataOperation).toHaveBeenCalledOnce()
     expect(createBackupJson).toHaveBeenCalledOnce()
     expect(button.disabled).toBe(true)
 
@@ -69,6 +90,7 @@ describe('backup export operation', () => {
       await Promise.resolve()
     })
     expect(downloadBackupFile).toHaveBeenCalledOnce()
+    expect(releaseReservation).toHaveBeenCalledOnce()
     expect(button.disabled).toBe(false)
   })
 })

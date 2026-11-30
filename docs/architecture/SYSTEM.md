@@ -133,6 +133,15 @@ callback-based reload authorization was rejected because a later background
 event could inherit permission from a completed or timed-out check and interrupt
 learning.
 
+The same coordinator grants a synchronous exclusive data-operation reservation
+for application-wide backup collection. Reservation fails while an update or
+authorized reload owns the coordinator; manual and automatic update operations
+are held while reserved. An automatic startup check whose registration completes
+during backup is deferred until release. The reservation is released after backup
+success or failure, while unsolicited controller changes continue to be observed.
+This keeps backup and PWA update/restart operations mutually exclusive without a
+second coordinator.
+
 ## Feature inventory and public boundaries
 
 | Feature | Responsibility | Public boundary |

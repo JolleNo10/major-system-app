@@ -4,11 +4,11 @@ import { DB_SCHEMA_VERSION, getDb, reqToPromise, txDone } from '@/core/indexedDb
 import { waitForAttemptReadiness } from '@/core/scoring/attemptStore'
 
 export const BACKUP_FORMAT = 'memo-backup'
-export const BACKUP_FORMAT_VERSION = 1
+export const BACKUP_FORMAT_VERSION = 2
 export const BACKUP_STORES = ['attempts', 'mnemonics', 'pi_stories'] as const
 
-/** Reserved v1 marker, recognized only in a story record's top-level image field. */
-export const ENCODED_BLOB_TAG = '$memoBackupBlobV1'
+/** Reserved v2 marker, recognized only in a story record's top-level image field. */
+export const ENCODED_BLOB_TAG = '$memoBackupBlobV2'
 
 export interface EncodedBlob {
   [ENCODED_BLOB_TAG]: true

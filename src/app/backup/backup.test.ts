@@ -36,7 +36,7 @@ describe('application backup snapshot', () => {
       'major-attempts-migrated': '1',
       'major-data-model-version': '1',
     })
-    expect(backup).toMatchObject({ format: 'memo-backup', version: 1, createdAt: '2026-11-30T12:00:00.000Z', dataModelVersion: 1, databaseSchemaVersion: 4 })
+    expect(backup).toMatchObject({ format: 'memo-backup', version: 2, createdAt: '2026-11-30T12:00:00.000Z', dataModelVersion: 1, databaseSchemaVersion: 4 })
     expect(JSON.stringify(backup)).not.toContain('other-app-key')
   })
 
@@ -68,10 +68,10 @@ describe('application backup snapshot', () => {
 
     expect(backup.indexedDb.attempts).toEqual([attempts])
     expect(backup.indexedDb.mnemonics).toEqual([{
-      targetId: canonical.targetId, text: 'canonical', image: { $memoBackupBlobV1: true, mimeType: 'image/webp', base64: btoa(String.fromCharCode(...canonicalBytes)) }, updatedAt: 456, legacyTag: { untouched: true },
+      targetId: canonical.targetId, text: 'canonical', image: { $memoBackupBlobV2: true, mimeType: 'image/webp', base64: btoa(String.fromCharCode(...canonicalBytes)) }, updatedAt: 456, legacyTag: { untouched: true },
     }])
     expect(backup.indexedDb.pi_stories).toEqual([{
-      seg: 7, text: 'legacy', image: { $memoBackupBlobV1: true, mimeType: 'image/jpeg', base64: btoa(String.fromCharCode(...legacyBytes)) }, unknown: 'historical',
+      seg: 7, text: 'legacy', image: { $memoBackupBlobV2: true, mimeType: 'image/jpeg', base64: btoa(String.fromCharCode(...legacyBytes)) }, unknown: 'historical',
     }])
   })
 
@@ -125,7 +125,7 @@ describe('application backup snapshot', () => {
 
     const clearAgain = db.transaction(['attempts', 'mnemonics'], 'readwrite')
     clearAgain.objectStore('attempts').clear()
-    clearAgain.objectStore('mnemonics').put({ targetId: 'pi:segment:1', image: { $memoBackupBlobV1: true, mimeType: 'image/png', base64: 'AA==' } })
+    clearAgain.objectStore('mnemonics').put({ targetId: 'pi:segment:1', image: { $memoBackupBlobV2: true, mimeType: 'image/png', base64: 'AA==' } })
     await txDone(clearAgain)
     await expect(createBackupSnapshot()).rejects.toThrow('Ambiguous reserved Blob marker')
   })

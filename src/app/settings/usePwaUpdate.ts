@@ -44,6 +44,8 @@ class PwaUpdateCoordinator {
   private hasBeenControlled = false
   private ownership: 'idle' | 'updating' = 'idle'
   private operation: Promise<void> | null = null
+  private dataOperationToken: symbol | null = null
+  private pendingAutomaticCheck = false
   private initialized = false
   private policy: PwaUpdatePolicy = 'manual-only'
   private manualCheckRequested = false
@@ -60,7 +62,11 @@ class PwaUpdateCoordinator {
 
   initialize(policy: PwaUpdatePolicy): void {
     this.policy = policy
-    if (this.initialized || import.meta.env.MODE === 'development') return
+    if (this.initialized) {
+      this.runDeferredAutomaticCheck()
+      return
+    }
+    if (import.meta.env.MODE === 'development') return
     this.initialized = true
     // Capture control before getRegistration() or register() yields.
     void this.getRegistration().then(() => {
@@ -71,8 +77,30 @@ class PwaUpdateCoordinator {
   }
 
   check = (): Promise<void> => {
+    if (this.dataOperationToken) return Promise.resolve()
     this.manualCheckRequested = true
     return this.run(true)
+  }
+
+  reserveDataOperation = (): (() => void) | null => {
+    if (this.dataOperationToken || this.ownership !== 'idle' || this.reloadRequested) return null
+    const token = Symbol('data-operation')
+    this.dataOperationToken = token
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      if (this.dataOperationToken !== token) return
+      this.dataOperationToken = null
+      this.runDeferredAutomaticCheck()
+    }
+  }
+
+  private runDeferredAutomaticCheck(): void {
+    if (!this.pendingAutomaticCheck || this.dataOperationToken || this.ownership !== 'idle' || this.reloadRequested
+      || this.policy !== 'automatic' || this.manualCheckRequested) return
+    this.pendingAutomaticCheck = false
+    void this.run(false)
   }
 
   private publish(changes: Partial<PwaSnapshot>): void {
@@ -170,6 +198,10 @@ class PwaUpdateCoordinator {
   }
 
   private run(manual: boolean): Promise<void> {
+    if (this.dataOperationToken) {
+      if (!manual) this.pendingAutomaticCheck = true
+      return Promise.resolve()
+    }
     if (this.ownership !== 'idle') return this.operation ?? Promise.resolve()
     // Acquire before publishing or invoking any browser APIs.
     this.ownership = 'updating'
@@ -347,6 +379,8 @@ class PwaUpdateCoordinator {
   }
 
   dispose(): void {
+    this.dataOperationToken = null
+    this.pendingAutomaticCheck = false
     this.container?.removeEventListener('controllerchange', this.reconcileLifecycle)
     this.registration?.removeEventListener('updatefound', this.reconcileLifecycle)
     for (const worker of this.observedWorkers) worker.removeEventListener('statechange', this.reconcileLifecycle)
@@ -366,6 +400,11 @@ export function __resetPwaUpdateForTests(): void {
 export function __setPwaReloadForTests(reload: () => void): void {
   coordinator.dispose()
   coordinator = new PwaUpdateCoordinator(reload)
+}
+
+/** Reserve update ownership for a bounded application data operation. */
+export function reservePwaDataOperation(): (() => void) | null {
+  return coordinator.reserveDataOperation()
 }
 
 export function usePwaUpdate(policy: PwaUpdatePolicy): PwaUpdate {
