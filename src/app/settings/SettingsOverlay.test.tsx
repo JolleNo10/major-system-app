@@ -10,6 +10,8 @@ import type { PwaUpdate } from './usePwaUpdate'
 let root: Root | null = null
 let mount: HTMLDivElement
 
+const backup = { busy: false as boolean, error: null as string | null, run: vi.fn(async () => undefined) }
+
 const pwa: PwaUpdate = {
   buildTime: '2026-08-16T00:00:00.000Z',
   version: 'test',
@@ -66,6 +68,9 @@ afterEach(() => {
   root = null
   document.body.replaceChildren()
   localStorage.removeItem('major-settings')
+  backup.busy = false
+  backup.error = null
+  backup.run.mockClear()
 })
 
 describe('Settings controls', () => {
@@ -94,6 +99,26 @@ describe('Settings controls', () => {
     })
   })
 
+  it('offers a complete data backup with busy state and visible errors', () => {
+    backup.busy = true
+    backup.error = 'The database could not be read.'
+    renderSettings()
+
+    expect(mount.textContent).toContain('Complete application backup')
+    expect(mount.textContent).toContain('canonical and historical Pi stories')
+    expect([...mount.querySelectorAll('button')].find(button => button.textContent?.trim().startsWith('Creating backup'))?.disabled).toBe(true)
+    expect(mount.querySelector('[role="alert"]')?.textContent).toBe('Backup failed: The database could not be read.')
+    backup.busy = false
+    backup.error = null
+  })
+
+  it('starts a backup from settings', () => {
+    backup.run.mockClear()
+    renderSettings()
+    act(() => getButton('Download backup').click())
+    expect(backup.run).toHaveBeenCalledOnce()
+  })
+
   it('supports a manual update check', () => {
     const checkForUpdate = vi.fn(async () => undefined)
     renderSettings({ checkForUpdate })
@@ -110,7 +135,7 @@ function renderSettings(pwaOverrides: Partial<PwaUpdate> = {}): void {
   act(() => {
     root = createRoot(mount)
     root.render(createElement(SettingsProvider, null,
-      createElement(SettingsOverlay, { onClose: vi.fn(), pwa: { ...pwa, ...pwaOverrides } }),
+      createElement(SettingsOverlay, { onClose: vi.fn(), pwa: { ...pwa, ...pwaOverrides }, backup }),
     ))
   })
 }

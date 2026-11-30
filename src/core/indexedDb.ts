@@ -3,7 +3,7 @@ const DB_NAME = 'major-system'
 // for databases that reached v2 before that store's creation landed.
 // v4: adds the domain-neutral mnemonics store. Every upgrade is guarded with
 // objectStoreNames.contains() so upgrades remain idempotent.
-const DB_VERSION = 4
+export const DB_SCHEMA_VERSION = 4
 
 export const hasIdb = typeof indexedDB !== 'undefined'
 
@@ -32,7 +32,7 @@ export function getDb(): Promise<IDBDatabase> {
         return
       }
 
-      const req = indexedDB.open(DB_NAME, DB_VERSION)
+      const req = indexedDB.open(DB_NAME, DB_SCHEMA_VERSION)
       req.onupgradeneeded = () => {
         const db = req.result
         if (!db.objectStoreNames.contains('attempts')) {

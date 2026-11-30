@@ -47,6 +47,7 @@ function SelectorHarness({ onSelectMode }: { onSelectMode: (mode: Mode) => void 
     onSelectMode,
     section,
     onSectionChange: setSection,
+    backup: { busy: false, error: null, run: vi.fn(async () => undefined) },
   })
 }
 

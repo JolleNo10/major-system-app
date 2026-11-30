@@ -32,8 +32,9 @@ from `src/app/modes.tsx`.
 
 ## Top-level ownership
 
-- `src/app/` owns composition, global settings, page layout, overlays, and the
-  mode registry. The registry defines drill identities and derives `DrillMode`
+- `src/app/` owns composition, global settings, page layout, overlays, the
+  mode registry, and application-wide backup orchestration and presentation.
+  The registry defines drill identities and derives `DrillMode`
   and `Mode`; a separate handwritten mode union is rejected because it would
   duplicate the source and could drift.
 - `src/core/` owns neutral IndexedDB infrastructure, shared scoring algorithms,

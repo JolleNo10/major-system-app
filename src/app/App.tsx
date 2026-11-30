@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { initAttempts } from '@/core/scoring/attemptStore'
+import { useBackupExport } from '@/app/backup/useBackupExport'
 import type { Mode } from '@/app/modes'
 import { MODES, HOME_TITLE } from '@/app/modes'
 import { useAnswerMode } from '@/core/ui/useAnswerMode'
@@ -21,6 +22,7 @@ export default function App() {
   const [showStats, setShowStats] = useState(false)
   const { mode: answerMode, toggle: toggleAnswerMode } = useAnswerMode()
   const { settings } = useSettings()
+  const backup = useBackupExport()
   const pwa = usePwaUpdate(settings.offlineMode ? 'manual-only' : 'automatic')
 
   // App mounts only after logical data compatibility has been established.
@@ -101,7 +103,7 @@ export default function App() {
       <main className="flex-1 w-full px-4 py-6">
         <PageLayout>
           {mode === 'home'
-            ? <ModeSelector onSelectMode={setMode} section={homeSection} onSectionChange={setHomeSection} />
+            ? <ModeSelector onSelectMode={setMode} section={homeSection} onSectionChange={setHomeSection} backup={backup} />
             : (() => {
                 const Drill = MODES[mode].component
                 return <Drill answerMode={answerMode} />
@@ -113,7 +115,7 @@ export default function App() {
       {showReference && <ReferenceOverlay onClose={closeRef} />}
 
       {/* Settings overlay */}
-      {showSettings && <SettingsOverlay onClose={closeSettings} pwa={pwa} />}
+      {showSettings && <SettingsOverlay onClose={closeSettings} pwa={pwa} backup={backup} />}
 
       {/* Stats overlay */}
       {showStats && <StatsOverlay onClose={closeStats} />}

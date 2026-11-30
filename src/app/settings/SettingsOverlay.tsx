@@ -11,13 +11,15 @@ import { DIGITS_PER_SEGMENT, PI_DIGIT_COUNT } from '@/features/pi'
 import { Switch } from '@/core/ui/Switch'
 import { PWA_UPDATE_STATUS_LABELS } from './pwaUpdateStatus'
 import type { PwaUpdate } from '@/app/settings/usePwaUpdate'
+import type { BackupExportState } from '@/app/backup/useBackupExport'
 
 interface Props {
   onClose: () => void
   pwa: PwaUpdate
+  backup: BackupExportState
 }
 
-export function SettingsOverlay({ onClose, pwa }: Props) {
+export function SettingsOverlay({ onClose, pwa, backup }: Props) {
   const { settings, update } = useSettings()
 
   const factor = settings.masteryLatencyFactor
@@ -199,6 +201,22 @@ export function SettingsOverlay({ onClose, pwa }: Props) {
           </section>
           </SettingsGroup>
 
+          <SettingsGroup label="Your data">
+            <section>
+              <h3 className="font-semibold text-zinc-100 mb-1">Complete application backup</h3>
+              <p className="text-sm text-zinc-500 mb-4">
+                Includes all Memo local data, practice attempts, and canonical and historical Pi stories with their images.
+              </p>
+              <button
+                onClick={() => { void backup.run() }}
+                disabled={backup.busy}
+                className="px-3 min-h-[36px] rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 hover:text-zinc-100 hover:border-zinc-500 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {backup.busy ? 'Creating backup…' : 'Download backup'}
+              </button>
+              {backup.error && <p role="alert" className="text-sm text-rose-400 mt-3">Backup failed: {backup.error}</p>}
+            </section>
+          </SettingsGroup>
           <SettingsGroup label="App">
           <section>
             <div className="flex items-center justify-between gap-4 mb-1">

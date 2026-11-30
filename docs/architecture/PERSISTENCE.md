@@ -179,6 +179,33 @@ preserves unknown properties from the latest valid object in `major-settings`
 and overwrites active settings with their current values. Missing, malformed,
 or non-object settings data is treated as an empty object during saves.
 
+## Application-wide backup
+
+`src/app/backup/` owns the portable application backup format, strict snapshot
+serialization, and download flow. Version 1 uses the independent `memo-backup`
+format version and records the current logical data-model and IndexedDB schema
+versions in its envelope.
+
+The exact boundary is every localStorage entry whose key starts with `major-`,
+plus every record in `attempts`, `mnemonics`, and `pi_stories` from the
+existing `major-system` database. Other localStorage keys, databases, browser
+caches, service-worker state, and ephemeral React state are excluded. The backup
+retains raw localStorage strings, complete stored IndexedDB records and
+identities, and opaque historical records without feature interpretation.
+Story image Blobs are represented by an explicit type marker, MIME type, and
+base64 bytes; null images remain null.
+
+Export waits for the existing attempt-readiness mechanism, then reads all three
+stores in one readonly transaction. A schema mismatch, storage or transaction
+read failure, localStorage change during collection, or unsupported JSON value
+fails the whole export. localStorage is compared before and after collection;
+this detects concurrent changes but does not claim an atomic snapshot across
+localStorage and IndexedDB. Export does not write persisted data.
+
+The backup format version is independent of the logical data-model marker and
+IndexedDB schema version. Existing feature-specific CSV and Pi story exports
+remain owned by their current feature and store owners.
+
 ## Backup, import, and export
 
 - Pi exports the merged effective story collection in `pi-stories.json` as the

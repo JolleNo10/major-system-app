@@ -1,3 +1,4 @@
+import type { BackupExportState } from '@/app/backup/useBackupExport'
 import type { Mode } from '@/app/modes'
 import { MODE_ENTRIES, type DrillMode, type ModeDef } from '@/app/modes'
 import { getStats, getDueCount, WORDS } from '@/features/major-system'
@@ -14,6 +15,7 @@ interface Props {
   onSelectMode: (mode: Mode) => void
   section: HomeSection
   onSectionChange: (section: HomeSection) => void
+  backup: BackupExportState
 }
 
 function ModeButton({
@@ -143,7 +145,7 @@ function CardDeckButton({ onSelect }: { onSelect: () => void }) {
   )
 }
 
-export function ModeSelector({ onSelectMode, section, onSectionChange }: Props) {
+export function ModeSelector({ onSelectMode, section, onSectionChange, backup }: Props) {
   const dueCount = section === 'cards' ? 0 : getDueCount(ALL_NUMS)
 
   if (section === 'major-system') {
@@ -211,6 +213,17 @@ export function ModeSelector({ onSelectMode, section, onSectionChange }: Props) 
           <CardDeckButton onSelect={() => onSectionChange('cards')} />
         </div>
       </div>
+
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
+        <h2 className="font-bold text-zinc-100">Your data</h2>
+        <p className="text-sm text-zinc-500 mt-1 mb-4">
+          Download a complete backup of Memo settings, progress, attempts, and Pi stories.
+        </p>
+        <button onClick={() => { void backup.run() }} disabled={backup.busy} className="px-3 min-h-[36px] rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 hover:text-zinc-100 hover:border-zinc-500 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+          {backup.busy ? 'Creating backup…' : 'Download backup'}
+        </button>
+        {backup.error && <p role="alert" className="text-sm text-rose-400 mt-3">Backup failed: {backup.error}</p>}
+      </section>
     </div>
   )
 }

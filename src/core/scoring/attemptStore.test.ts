@@ -18,6 +18,19 @@ afterEach(() => {
   localStorage.clear()
 })
 
+it('does not start the attempt migration when only waiting for readiness', async () => {
+  const legacyData = '{"enc:07":{"attempts":[{"at":1,"ok":true,"ms":2}]}}'
+  localStorage.setItem(itemDataKey, legacyData)
+  const { waitForAttemptReadiness } = await import('./attemptStore')
+  const open = vi.spyOn(indexedDB, 'open')
+
+  await expect(waitForAttemptReadiness()).rejects.toThrow('Attempt storage readiness has not started.')
+
+  expect(open).not.toHaveBeenCalled()
+  expect(localStorage.getItem(itemDataKey)).toBe(legacyData)
+  expect(localStorage.getItem(migratedKey)).toBeNull()
+})
+
 it('waits for one historical conversion across concurrent attempt reads and writes', async () => {
   const key = 'enc:07'
   const itemMetadata = { correct: 1, custom: { keep: true } }

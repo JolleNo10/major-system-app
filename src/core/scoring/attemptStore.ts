@@ -140,6 +140,12 @@ export async function getAllAttempts(): Promise<Array<{ key: string } & Attempt>
   }
 }
 
+// Wait for the existing attempt readiness migration before taking an application snapshot.
+export async function waitForAttemptReadiness(): Promise<void> {
+  if (!attemptDbPromise) throw new Error('Attempt storage readiness has not started.')
+  await attemptDbPromise
+}
+
 // Eagerly open + migrate at startup (fire-and-forget).
 export function initAttempts(): void {
   if (hasIdb) {
